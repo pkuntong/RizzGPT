@@ -95,7 +95,6 @@
 			mainGroup = 6C333FB02E9C89C900FA030B;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				6C2691EB2E9DCE520097AEDA /* XCLocalSwiftPackageReference "../../Downloads/supabase-swift-main" */,
 				6C2691EC2E9DEABD0097AEDA /* XCRemoteSwiftPackageReference "supabase-swift" */,
 			);
 			preferredProjectObjectVersion = 77;
@@ -383,13 +382,6 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
-
-/* Begin XCLocalSwiftPackageReference section */
-		6C2691EB2E9DCE520097AEDA /* XCLocalSwiftPackageReference "../../Downloads/supabase-swift-main" */ = {
-			isa = XCLocalSwiftPackageReference;
-			relativePath = "../../Downloads/supabase-swift-main";
-		};
-/* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
 		6C2691EC2E9DEABD0097AEDA /* XCRemoteSwiftPackageReference "supabase-swift" */ = {
