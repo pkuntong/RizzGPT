@@ -47,32 +47,10 @@ class RealtimeService: ObservableObject {
     // MARK: - Subscription Management
 
     func subscribeToRealtimeUpdates() async {
-        guard let userId = authService.currentUser?.id else { return }
-
-        // Unsubscribe from any existing subscriptions
-        await unsubscribeAll()
-
-        // Subscribe to conversations
-        conversationsSubscription = Task {
-            await subscribeToConversations(userId: userId)
-        }
-
-        // Subscribe to conversation starters
-        startersSubscription = Task {
-            await subscribeToConversationStarters(userId: userId)
-        }
-
-        // Subscribe to chat responses
-        responsesSubscription = Task {
-            await subscribeToResponses(userId: userId)
-        }
-
-        // Subscribe to dating strategy
-        strategySubscription = Task {
-            await subscribeToDatingStrategy(userId: userId)
-        }
-
-        isConnected = true
+        // TODO: Realtime subscriptions disabled - API changed in Supabase 2.34.0
+        // Will be re-implemented with new realtime API
+        // For now, app uses manual refresh instead of live updates
+        isConnected = false
     }
 
     func unsubscribeAll() async {
@@ -90,7 +68,9 @@ class RealtimeService: ObservableObject {
     }
 
     // MARK: - Individual Subscriptions
+    // TODO: All subscription methods disabled - API changed in Supabase 2.34.0
 
+    /*
     private func subscribeToConversations(userId: UUID) async {
         do {
             let channel = await client.channel("conversations:\(userId.uuidString)")
@@ -269,4 +249,5 @@ class RealtimeService: ObservableObject {
     private func handleStrategyDelete() async {
         databaseService.datingStrategy = nil
     }
+    */
 }

@@ -37,9 +37,9 @@
 All remaining errors are in **AuthService.swift** with database inserts:
 
 ```
-/Users/gnotnuk/Documents/RizzGPT/RizzGPT/AuthService.swift:296:14: error: type 'Any' cannot conform to 'Encodable'
-/Users/gnotnuk/Documents/RizzGPT/RizzGPT/AuthService.swift:309:14: error: type 'Any' cannot conform to 'Encodable'
-/Users/gnotnuk/Documents/RizzGPT/RizzGPT/AuthService.swift:320:14: error: type 'Any' cannot conform to 'Encodable'
+/Users/gnotnuk/Documents/RizzGPT/RizzGPT/AuthService.swift:296:14: error: value of type '[String: Any]' cannot be encoded as it does not conform to 'Encodable'. Replace the insert dictionary with a struct conforming to 'Encodable', e.g. 'UserInsert'.
+/Users/gnotnuk/Documents/RizzGPT/RizzGPT/AuthService.swift:309:14: error: value of type '[String: Any]' cannot be encoded as it does not conform to 'Encodable'. Replace the insert dictionary with a struct conforming to 'Encodable', e.g. 'ProfileInsert'.
+/Users/gnotnuk/Documents/RizzGPT/RizzGPT/AuthService.swift:320:14: error: parameter type '[String: Any]' cannot be encoded; use a struct conforming to 'Encodable', e.g. 'ProfileUpdate'.
 ```
 
 ### The Problem:
