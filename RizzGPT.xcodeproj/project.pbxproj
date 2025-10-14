@@ -6,6 +6,14 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		6C1A47562E9E0CFC00D57479 /* Auth in Frameworks */ = {isa = PBXBuildFile; productRef = 6C1A47552E9E0CFC00D57479 /* Auth */; };
+		6C1A47582E9E0CFC00D57479 /* PostgREST in Frameworks */ = {isa = PBXBuildFile; productRef = 6C1A47572E9E0CFC00D57479 /* PostgREST */; };
+		6C1A475A2E9E0CFC00D57479 /* Realtime in Frameworks */ = {isa = PBXBuildFile; productRef = 6C1A47592E9E0CFC00D57479 /* Realtime */; };
+		6C1A475C2E9E0CFC00D57479 /* Storage in Frameworks */ = {isa = PBXBuildFile; productRef = 6C1A475B2E9E0CFC00D57479 /* Storage */; };
+		6C1A475E2E9E0CFC00D57479 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = 6C1A475D2E9E0CFC00D57479 /* Supabase */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileReference section */
 		6C333FB92E9C89C900FA030B /* RizzGPT.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = RizzGPT.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -23,16 +31,29 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				6C1A475E2E9E0CFC00D57479 /* Supabase in Frameworks */,
+				6C1A475C2E9E0CFC00D57479 /* Storage in Frameworks */,
+				6C1A475A2E9E0CFC00D57479 /* Realtime in Frameworks */,
+				6C1A47582E9E0CFC00D57479 /* PostgREST in Frameworks */,
+				6C1A47562E9E0CFC00D57479 /* Auth in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		6C1A47542E9E0CFC00D57479 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
 		6C333FB02E9C89C900FA030B = {
 			isa = PBXGroup;
 			children = (
 				6C333FBB2E9C89C900FA030B /* RizzGPT */,
+				6C1A47542E9E0CFC00D57479 /* Frameworks */,
 				6C333FBA2E9C89C900FA030B /* Products */,
 			);
 			sourceTree = "<group>";
@@ -65,6 +86,11 @@
 			);
 			name = RizzGPT;
 			packageProductDependencies = (
+				6C1A47552E9E0CFC00D57479 /* Auth */,
+				6C1A47572E9E0CFC00D57479 /* PostgREST */,
+				6C1A47592E9E0CFC00D57479 /* Realtime */,
+				6C1A475B2E9E0CFC00D57479 /* Storage */,
+				6C1A475D2E9E0CFC00D57479 /* Supabase */,
 			);
 			productName = RizzGPT;
 			productReference = 6C333FB92E9C89C900FA030B /* RizzGPT.app */;
@@ -393,6 +419,34 @@
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		6C1A47552E9E0CFC00D57479 /* Auth */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 6C2691EC2E9DEABD0097AEDA /* XCRemoteSwiftPackageReference "supabase-swift" */;
+			productName = Auth;
+		};
+		6C1A47572E9E0CFC00D57479 /* PostgREST */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 6C2691EC2E9DEABD0097AEDA /* XCRemoteSwiftPackageReference "supabase-swift" */;
+			productName = PostgREST;
+		};
+		6C1A47592E9E0CFC00D57479 /* Realtime */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 6C2691EC2E9DEABD0097AEDA /* XCRemoteSwiftPackageReference "supabase-swift" */;
+			productName = Realtime;
+		};
+		6C1A475B2E9E0CFC00D57479 /* Storage */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 6C2691EC2E9DEABD0097AEDA /* XCRemoteSwiftPackageReference "supabase-swift" */;
+			productName = Storage;
+		};
+		6C1A475D2E9E0CFC00D57479 /* Supabase */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 6C2691EC2E9DEABD0097AEDA /* XCRemoteSwiftPackageReference "supabase-swift" */;
+			productName = Supabase;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 6C333FB12E9C89C900FA030B /* Project object */;
 }

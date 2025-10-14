@@ -16,22 +16,7 @@ enum SupabaseConfig {
     /// Shared Supabase client instance
     static let client = SupabaseClient(
         supabaseURL: url,
-        supabaseKey: anonKey,
-        options: SupabaseClientOptions(
-            db: SupabaseClientOptions.DatabaseOptions(
-                schema: "public"
-            ),
-            auth: SupabaseClientOptions.AuthOptions(
-                autoRefreshToken: true,
-                persistSession: true,
-                detectSessionInUrl: false
-            ),
-            global: SupabaseClientOptions.GlobalOptions(
-                headers: [
-                    "X-Client-Info": "rizzgpt-ios/1.0.0"
-                ]
-            )
-        )
+        supabaseKey: anonKey
     )
 }
 

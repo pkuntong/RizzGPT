@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import Combine
 import Supabase
 import AuthenticationServices
 import LocalAuthentication
@@ -15,7 +16,7 @@ class AuthService: ObservableObject {
     static let shared = AuthService()
 
     @Published var currentUser: SupabaseUser?
-    @Published var session: Session?
+    @Published var session: Auth.Session?
     @Published var authState: AuthState = .loading
     @Published var error: SupabaseError?
 
@@ -117,15 +118,15 @@ class AuthService: ObservableObject {
 
     func signIn(email: String, password: String) async throws {
         do {
-            let response = try await client.auth.signIn(
+            let session = try await client.auth.signIn(
                 email: email,
                 password: password
             )
 
-            self.session = response.session
+            self.session = session
 
             // Fetch user data
-            if let user = try await fetchUserData(userId: response.session.user.id) {
+            if let user = try await fetchUserData(userId: session.user.id) {
                 self.currentUser = user
                 authState = .authenticated(user)
 
@@ -164,17 +165,17 @@ class AuthService: ObservableObject {
         }
 
         do {
-            let response = try await client.auth.signInWithIdToken(
+            let session = try await client.auth.signInWithIdToken(
                 credentials: .init(
                     provider: .apple,
                     idToken: tokenString
                 )
             )
 
-            self.session = response.session
+            self.session = session
 
             // Check if user exists in database
-            if let user = try await fetchUserData(userId: response.session.user.id) {
+            if let user = try await fetchUserData(userId: session.user.id) {
                 self.currentUser = user
                 authState = .authenticated(user)
             } else {
@@ -184,7 +185,7 @@ class AuthService: ObservableObject {
                     .joined(separator: " ")
 
                 try await createUserRecord(
-                    from: response.session.user,
+                    from: session.user,
                     fullName: fullName.isEmpty ? nil : fullName
                 )
 

@@ -9,9 +9,10 @@ import SwiftUI
 
 @main
 struct RizzGPTApp: App {
-    @StateObject private var authService = AuthService.shared
-    @StateObject private var databaseService = DatabaseService.shared
-    @StateObject private var realtimeService = RealtimeService.shared
+    // Use singletons directly for services
+    private let authService = AuthService.shared
+    private let databaseService = DatabaseService.shared
+    private let realtimeService = RealtimeService.shared
 
     var body: some Scene {
         WindowGroup {
