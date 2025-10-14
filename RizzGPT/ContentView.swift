@@ -1,21 +1,111 @@
 //
 //  ContentView.swift
 //  RizzGPT
-//
+//r
 //  Created by Pau Kuntong on 10/12/25.
 //
 
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 struct ContentView: View {
+    @EnvironmentObject var authService: AuthService
+    @State private var showOnboarding = !UserDefaults.standard.bool(forKey: "hasCompletedOnboarding")
+
     var body: some View {
-        VStack {
-            Image(systemName: "globe")
-                .imageScale(.large)
-                .foregroundStyle(.tint)
-            Text("Hello, world!")
+        Group {
+            switch authService.authState {
+            case .loading:
+                // Show loading screen while checking authentication
+                VStack(spacing: 20) {
+                    ProgressView()
+                        .progressViewStyle(.circular)
+                        .scaleEffect(1.5)
+
+                    Text("RizzGPT")
+                        .font(.system(size: 36, weight: .bold))
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [.purple, .pink],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                }
+
+            case .authenticated:
+                // Show onboarding or main app
+                if showOnboarding {
+                    OnboardingFlow(isPresented: $showOnboarding)
+                } else {
+                    MainTabView()
+                }
+
+            case .unauthenticated, .error:
+                // Show login screen
+                LoginView()
+            }
         }
-        .padding()
+    }
+}
+
+// MARK: - Main Tab View
+
+struct MainTabView: View {
+    @State private var selectedTab = 0
+
+    var body: some View {
+        TabView(selection: $selectedTab) {
+            HomeView()
+                .tabItem {
+                    Label("Home", systemImage: "house.fill")
+                }
+                .tag(0)
+
+            EnhancedProfileOptimizerView()
+                .tabItem {
+                    Label("Profile", systemImage: "person.circle.fill")
+                }
+                .tag(1)
+
+            EnhancedChatAssistantView()
+                .tabItem {
+                    Label("Chat", systemImage: "message.fill")
+                }
+                .tag(2)
+
+            ConversationStarterView()
+                .tabItem {
+                    Label("Starters", systemImage: "sparkles")
+                }
+                .tag(3)
+
+            DatingStrategyView()
+                .tabItem {
+                    Label("Strategy", systemImage: "lightbulb.fill")
+                }
+                .tag(4)
+        }
+        .tint(Color.purple)
+        .onAppear {
+            setupTabBarAppearance()
+        }
+    }
+
+    private func setupTabBarAppearance() {
+        let appearance = UITabBarAppearance()
+        appearance.configureWithDefaultBackground()
+
+        // Selected item color
+        appearance.stackedLayoutAppearance.selected.iconColor = UIColor.systemPurple
+        appearance.stackedLayoutAppearance.selected.titleTextAttributes = [.foregroundColor: UIColor.systemPurple]
+
+        UITabBar.appearance().standardAppearance = appearance
+        if #available(iOS 15.0, *) {
+            UITabBar.appearance().scrollEdgeAppearance = appearance
+        }
     }
 }
 

@@ -1,0 +1,437 @@
+//
+//  AuthService.swift
+//  RizzGPT
+//
+//  Created by Pau Kuntong on 10/13/25.
+//
+
+import Foundation
+import Supabase
+import AuthenticationServices
+import LocalAuthentication
+
+@MainActor
+class AuthService: ObservableObject {
+    static let shared = AuthService()
+
+    @Published var currentUser: SupabaseUser?
+    @Published var session: Session?
+    @Published var authState: AuthState = .loading
+    @Published var error: SupabaseError?
+
+    private let client = SupabaseConfig.client
+    private let biometricContext = LAContext()
+
+    enum AuthState {
+        case loading
+        case authenticated(SupabaseUser)
+        case unauthenticated
+        case error(SupabaseError)
+    }
+
+    private init() {
+        Task {
+            await checkCurrentSession()
+        }
+    }
+
+    // MARK: - Session Management
+
+    func checkCurrentSession() async {
+        do {
+            authState = .loading
+
+            // Try to restore session from storage
+            let session = try await client.auth.session
+
+            self.session = session
+
+            // Fetch user data from database
+            if let user = try await fetchUserData(userId: session.user.id) {
+                self.currentUser = user
+                authState = .authenticated(user)
+
+                // Update last seen timestamp
+                await updateLastSeen()
+            } else {
+                // Session exists but no user record - create one
+                try await createUserRecord(from: session.user)
+                await checkCurrentSession() // Retry
+            }
+
+        } catch {
+            authState = .unauthenticated
+            currentUser = nil
+            session = nil
+        }
+    }
+
+    func signOut() async throws {
+        try await client.auth.signOut()
+        currentUser = nil
+        session = nil
+        authState = .unauthenticated
+
+        // Clear biometric credentials
+        clearBiometricCredentials()
+    }
+
+    // MARK: - Email/Password Authentication
+
+    func signUp(email: String, password: String, fullName: String) async throws {
+        do {
+            let response = try await client.auth.signUp(
+                email: email,
+                password: password,
+                data: [
+                    "full_name": .string(fullName)
+                ]
+            )
+
+            guard let session = response.session else {
+                throw SupabaseError.serverError("Email confirmation required")
+            }
+
+            self.session = session
+
+            // Create user record in database
+            try await createUserRecord(from: session.user, fullName: fullName)
+
+            // Fetch the created user
+            if let user = try await fetchUserData(userId: session.user.id) {
+                self.currentUser = user
+                authState = .authenticated(user)
+            }
+
+        } catch let error as SupabaseError {
+            self.error = error
+            authState = .error(error)
+            throw error
+        } catch {
+            let supabaseError = SupabaseError.networkError(error)
+            self.error = supabaseError
+            authState = .error(supabaseError)
+            throw supabaseError
+        }
+    }
+
+    func signIn(email: String, password: String) async throws {
+        do {
+            let response = try await client.auth.signIn(
+                email: email,
+                password: password
+            )
+
+            self.session = response.session
+
+            // Fetch user data
+            if let user = try await fetchUserData(userId: response.session.user.id) {
+                self.currentUser = user
+                authState = .authenticated(user)
+
+                // Update last seen
+                await updateLastSeen()
+
+                // Save credentials for biometric auth if enabled
+                if await canUseBiometrics() {
+                    saveBiometricCredentials(email: email, password: password)
+                }
+            }
+
+        } catch let error as SupabaseError {
+            self.error = error
+            authState = .error(error)
+            throw error
+        } catch {
+            let supabaseError = SupabaseError.networkError(error)
+            self.error = supabaseError
+            authState = .error(supabaseError)
+            throw supabaseError
+        }
+    }
+
+    func resetPassword(email: String) async throws {
+        try await client.auth.resetPasswordForEmail(email)
+    }
+
+    // MARK: - Social Authentication
+
+    func signInWithApple(credential: ASAuthorizationAppleIDCredential) async throws {
+        // Extract identity token
+        guard let identityToken = credential.identityToken,
+              let tokenString = String(data: identityToken, encoding: .utf8) else {
+            throw SupabaseError.serverError("Failed to get identity token")
+        }
+
+        do {
+            let response = try await client.auth.signInWithIdToken(
+                credentials: .init(
+                    provider: .apple,
+                    idToken: tokenString
+                )
+            )
+
+            self.session = response.session
+
+            // Check if user exists in database
+            if let user = try await fetchUserData(userId: response.session.user.id) {
+                self.currentUser = user
+                authState = .authenticated(user)
+            } else {
+                // Create user record for new Apple sign-in
+                let fullName = [credential.fullName?.givenName, credential.fullName?.familyName]
+                    .compactMap { $0 }
+                    .joined(separator: " ")
+
+                try await createUserRecord(
+                    from: response.session.user,
+                    fullName: fullName.isEmpty ? nil : fullName
+                )
+
+                await checkCurrentSession()
+            }
+
+        } catch {
+            let supabaseError = SupabaseError.networkError(error)
+            self.error = supabaseError
+            authState = .error(supabaseError)
+            throw supabaseError
+        }
+    }
+
+    func signInWithGoogle() async throws {
+        // Google Sign-In implementation
+        // You'll need to add Google Sign-In SDK
+        throw SupabaseError.serverError("Google Sign-In not yet implemented")
+    }
+
+    // MARK: - Biometric Authentication
+
+    func canUseBiometrics() async -> Bool {
+        var error: NSError?
+        return biometricContext.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error)
+    }
+
+    func signInWithBiometrics() async throws {
+        guard await canUseBiometrics() else {
+            throw SupabaseError.serverError("Biometric authentication not available")
+        }
+
+        // Check if credentials are saved
+        guard let credentials = getBiometricCredentials() else {
+            throw SupabaseError.serverError("No saved credentials")
+        }
+
+        // Request biometric authentication
+        do {
+            try await biometricContext.evaluatePolicy(
+                .deviceOwnerAuthenticationWithBiometrics,
+                localizedReason: "Sign in to RizzGPT"
+            )
+
+            // Biometric auth succeeded, sign in with saved credentials
+            try await signIn(email: credentials.email, password: credentials.password)
+
+        } catch {
+            throw SupabaseError.serverError("Biometric authentication failed")
+        }
+    }
+
+    private func saveBiometricCredentials(email: String, password: String) {
+        let credentials = ["email": email, "password": password]
+        if let data = try? JSONEncoder().encode(credentials) {
+            KeychainHelper.save(key: "biometric_credentials", data: data)
+        }
+    }
+
+    private func getBiometricCredentials() -> (email: String, password: String)? {
+        guard let data = KeychainHelper.load(key: "biometric_credentials"),
+              let credentials = try? JSONDecoder().decode([String: String].self, from: data),
+              let email = credentials["email"],
+              let password = credentials["password"] else {
+            return nil
+        }
+        return (email, password)
+    }
+
+    private func clearBiometricCredentials() {
+        KeychainHelper.delete(key: "biometric_credentials")
+    }
+
+    // MARK: - User Data Management
+
+    private func fetchUserData(userId: UUID) async throws -> SupabaseUser? {
+        let response: SupabaseUser = try await client
+            .from("users")
+            .select()
+            .eq("id", value: userId.uuidString)
+            .single()
+            .execute()
+            .value
+
+        return response
+    }
+
+    private func createUserRecord(from authUser: User, fullName: String? = nil) async throws {
+        let referralCode = generateReferralCode()
+
+        let newUser: [String: Any] = [
+            "id": authUser.id.uuidString,
+            "email": authUser.email ?? "",
+            "full_name": fullName ?? "",
+            "subscription_status": "free",
+            "is_trial_used": false,
+            "total_ai_requests": 0,
+            "daily_ai_requests": 0,
+            "notification_enabled": true,
+            "dark_mode_enabled": false,
+            "onboarding_completed": false,
+            "onboarding_step": 0,
+            "referral_code": referralCode,
+            "referral_count": 0
+        ]
+
+        try await client
+            .from("users")
+            .insert(newUser)
+            .execute()
+
+        // Also create empty profile
+        let profile: [String: Any] = [
+            "user_id": authUser.id.uuidString,
+            "photo_count": 0,
+            "views_count": 0,
+            "optimization_count": 0
+        ]
+
+        try await client
+            .from("profiles")
+            .insert(profile)
+            .execute()
+    }
+
+    func updateUserProfile(updates: [String: Any]) async throws {
+        guard let userId = currentUser?.id else {
+            throw SupabaseError.notAuthenticated
+        }
+
+        try await client
+            .from("users")
+            .update(updates)
+            .eq("id", value: userId.uuidString)
+            .execute()
+
+        // Refresh user data
+        if let updatedUser = try await fetchUserData(userId: userId) {
+            self.currentUser = updatedUser
+        }
+    }
+
+    private func updateLastSeen() async {
+        guard let userId = currentUser?.id else { return }
+
+        try? await client
+            .from("users")
+            .update(["last_seen_at": ISO8601DateFormatter().string(from: Date())])
+            .eq("id", value: userId.uuidString)
+            .execute()
+    }
+
+    func completeOnboarding() async throws {
+        try await updateUserProfile(updates: [
+            "onboarding_completed": true,
+            "onboarding_step": 5
+        ])
+    }
+
+    // MARK: - Subscription Status
+
+    func checkSubscriptionStatus() -> Bool {
+        guard let user = currentUser else { return false }
+
+        // Check if user has active subscription
+        let isPremium = ["premium_monthly", "premium_yearly", "lifetime"].contains(user.subscriptionStatus)
+
+        // Check if subscription hasn't expired
+        if let expiresAt = user.subscriptionExpiresAt {
+            return isPremium && expiresAt > Date()
+        }
+
+        // Lifetime subscriptions never expire
+        return isPremium && user.subscriptionStatus == "lifetime"
+    }
+
+    func isTrialActive() -> Bool {
+        guard let user = currentUser else { return false }
+
+        if let trialEndsAt = user.trialEndsAt {
+            return trialEndsAt > Date()
+        }
+
+        return false
+    }
+
+    func canMakeAIRequest() async -> Bool {
+        guard let user = currentUser else { return false }
+
+        // Premium users have unlimited requests
+        if checkSubscriptionStatus() || isTrialActive() {
+            return true
+        }
+
+        // Free users: check daily limit
+        let today = Calendar.current.startOfDay(for: Date())
+        let lastRequestDate = user.lastRequestDate ?? Date.distantPast
+
+        // Reset counter if it's a new day
+        if !Calendar.current.isDate(lastRequestDate, inSameDayAs: today) {
+            return true
+        }
+
+        // Check if under limit (3 per day for free users)
+        return user.dailyAiRequests < 3
+    }
+
+    // MARK: - Helpers
+
+    private func generateReferralCode() -> String {
+        let letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+        return String((0..<8).map { _ in letters.randomElement()! })
+    }
+}
+
+// MARK: - Keychain Helper
+
+class KeychainHelper {
+    static func save(key: String, data: Data) {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrAccount as String: key,
+            kSecValueData as String: data
+        ]
+
+        SecItemDelete(query as CFDictionary)
+        SecItemAdd(query as CFDictionary, nil)
+    }
+
+    static func load(key: String) -> Data? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrAccount as String: key,
+            kSecReturnData as String: true
+        ]
+
+        var result: AnyObject?
+        SecItemCopyMatching(query as CFDictionary, &result)
+        return result as? Data
+    }
+
+    static func delete(key: String) {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrAccount as String: key
+        ]
+
+        SecItemDelete(query as CFDictionary)
+    }
+}
