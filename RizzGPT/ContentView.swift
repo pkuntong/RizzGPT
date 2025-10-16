@@ -19,21 +19,7 @@ struct ContentView: View {
             switch authService.authState {
             case .loading:
                 // Show loading screen while checking authentication
-                VStack(spacing: 20) {
-                    ProgressView()
-                        .progressViewStyle(.circular)
-                        .scaleEffect(1.5)
-
-                    Text("RizzGPT")
-                        .font(.system(size: 36, weight: .bold))
-                        .foregroundStyle(
-                            LinearGradient(
-                                colors: [.purple, .pink],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-                }
+                LoadingView()
 
             case .authenticated:
                 // Show onboarding or main app
@@ -43,10 +29,47 @@ struct ContentView: View {
                     MainTabView()
                 }
 
-            case .unauthenticated, .error:
+            case .error(let error):
+                // Show error screen with retry option
+                ErrorView(
+                    error: error,
+                    retryAction: {
+                        Task {
+                            await authService.checkCurrentSession()
+                        }
+                    }
+                )
+
+            case .unauthenticated:
                 // Show login screen
                 LoginView()
             }
+        }
+    }
+}
+
+// MARK: - Loading View
+
+struct LoadingView: View {
+    var body: some View {
+        VStack(spacing: 20) {
+            ProgressView()
+                .progressViewStyle(.circular)
+                .scaleEffect(1.5)
+
+            Text("RizzGPT")
+                .font(.system(size: 36, weight: .bold))
+                .foregroundStyle(
+                    LinearGradient(
+                        colors: [.purple, .pink],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                )
+
+            Text("Loading...")
+                .font(.caption)
+                .foregroundColor(.secondary)
         }
     }
 }

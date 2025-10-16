@@ -79,12 +79,7 @@ class AuthService: ObservableObject {
 
     nonisolated private init() {
         Task { @MainActor in
-            do {
-                await checkCurrentSession()
-            } catch {
-                print("AuthService initialization - session check failed: \(error)")
-                authState = .unauthenticated
-            }
+            await checkCurrentSession()
         }
     }
 
@@ -113,7 +108,15 @@ class AuthService: ObservableObject {
             }
 
         } catch {
-            authState = .unauthenticated
+            // Check if it's a network error or just no session
+            if let urlError = error as? URLError {
+                // Network error - show error state
+                authState = .error(SupabaseError.networkError(urlError))
+                self.error = SupabaseError.networkError(urlError)
+            } else {
+                // No session found - just unauthenticated
+                authState = .unauthenticated
+            }
             currentUser = nil
             session = nil
         }
