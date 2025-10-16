@@ -11,7 +11,7 @@ import Combine
 
 @MainActor
 class RealtimeService: ObservableObject {
-    static let shared = RealtimeService()
+    nonisolated static let shared = RealtimeService()
 
     private let client = SupabaseConfig.client
     private var authService: AuthService { AuthService.shared }
@@ -26,8 +26,10 @@ class RealtimeService: ObservableObject {
     @Published var isConnected = false
     private var cancellables = Set<AnyCancellable>()
 
-    private init() {
-        setupAuthObserver()
+    nonisolated private init() {
+        Task { @MainActor in
+            setupAuthObserver()
+        }
     }
 
     private func setupAuthObserver() {

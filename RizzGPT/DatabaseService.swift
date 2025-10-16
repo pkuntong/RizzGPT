@@ -11,7 +11,7 @@ import Combine
 
 @MainActor
 class DatabaseService: ObservableObject {
-    static let shared = DatabaseService()
+    nonisolated static let shared = DatabaseService()
 
     private let client = SupabaseConfig.client
     private var authService: AuthService { AuthService.shared }
@@ -238,8 +238,10 @@ class DatabaseService: ObservableObject {
     @Published var isLoading = false
     @Published var error: SupabaseError?
 
-    private init() {
-        setupAuthObserver()
+    nonisolated private init() {
+        Task { @MainActor in
+            setupAuthObserver()
+        }
     }
 
     private func setupAuthObserver() {

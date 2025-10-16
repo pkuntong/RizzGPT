@@ -13,7 +13,7 @@ import LocalAuthentication
 
 @MainActor
 class AuthService: ObservableObject {
-    static let shared = AuthService()
+    nonisolated static let shared = AuthService()
 
     @Published var currentUser: SupabaseUser?
     @Published var session: Auth.Session?
@@ -77,9 +77,14 @@ class AuthService: ObservableObject {
         }
     }
 
-    private init() {
-        Task {
-            await checkCurrentSession()
+    nonisolated private init() {
+        Task { @MainActor in
+            do {
+                await checkCurrentSession()
+            } catch {
+                print("AuthService initialization - session check failed: \(error)")
+                authState = .unauthenticated
+            }
         }
     }
 
