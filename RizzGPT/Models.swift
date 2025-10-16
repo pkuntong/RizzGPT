@@ -52,7 +52,18 @@ struct OpenerTemplate {
 struct ProfilePhoto: Identifiable {
     let id = UUID()
     let image: UIImage
-    let isMain: Bool
+    var isMain: Bool
+    var uploadedURL: String? // URL after uploading to Supabase Storage
+    var order: Int // Position in the photo grid (0 = main photo)
+    var score: Double? // AI-assigned photo quality score
+
+    init(image: UIImage, isMain: Bool, order: Int = 0, uploadedURL: String? = nil, score: Double? = nil) {
+        self.image = image
+        self.isMain = isMain
+        self.order = order
+        self.uploadedURL = uploadedURL
+        self.score = score
+    }
 }
 
 struct ProfileAnalysisResult {

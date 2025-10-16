@@ -11,12 +11,18 @@ import UIKit
 #endif
 
 struct EnhancedProfileOptimizerView: View {
+    @EnvironmentObject var authService: AuthService
+    @EnvironmentObject var databaseService: DatabaseService
+
     @State private var bio = ""
     @State private var selectedPhotos: [ProfilePhoto] = []
     @State private var isAnalyzing = false
     @State private var analysisResult: ProfileAnalysisResult?
     @State private var showResults = false
     @State private var savedImprovements: [ProfileImprovement] = []
+    @State private var isUploadingPhotos = false
+    @State private var uploadError: String?
+    @State private var showUploadError = false
 
     var body: some View {
         NavigationView {
@@ -71,7 +77,7 @@ struct EnhancedProfileOptimizerView: View {
                                     .progressViewStyle(CircularProgressViewStyle(tint: .white))
                                     .scaleEffect(0.9)
                             }
-                            Text(isAnalyzing ? "Analyzing..." : "Analyze Profile")
+                            Text(buttonText)
                                 .font(.headline)
                                 .fontWeight(.semibold)
                         }
@@ -90,6 +96,11 @@ struct EnhancedProfileOptimizerView: View {
                     }
                     .disabled(isAnalyzing || (bio.isEmpty && selectedPhotos.isEmpty))
                     .padding(.horizontal)
+                    .alert("Upload Error", isPresented: $showUploadError) {
+                        Button("OK", role: .cancel) {}
+                    } message: {
+                        Text(uploadError ?? "Failed to upload photos")
+                    }
 
                     // Results Section
                     if showResults, let result = analysisResult {
@@ -117,21 +128,109 @@ struct EnhancedProfileOptimizerView: View {
                 )
                 .ignoresSafeArea()
             )
+            .onAppear {
+                loadExistingProfile()
+            }
+        }
+    }
+
+    private func loadExistingProfile() {
+        Task {
+            do {
+                if let profile = try await databaseService.fetchProfile() {
+                    await MainActor.run {
+                        // Load bio
+                        if let profileBio = profile.bio {
+                            bio = profileBio
+                        }
+
+                        // Load existing photos (if implemented)
+                        // For now, photos will only show after upload
+                    }
+                }
+            } catch {
+                print("Failed to load profile: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    private var buttonText: String {
+        if isUploadingPhotos {
+            return "Uploading Photos..."
+        } else if isAnalyzing {
+            return "Analyzing..."
+        } else {
+            return "Analyze Profile"
         }
     }
 
     private func analyzeProfile() {
         isAnalyzing = true
+        isUploadingPhotos = true
 
-        // Simulate AI analysis
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
-            analysisResult = ProfileAnalysisResult.mockResult()
+        Task {
+            do {
+                // Upload photos if any are selected
+                if !selectedPhotos.isEmpty {
+                    try await uploadPhotos()
+                }
 
-            withAnimation(.spring(response: 0.8, dampingFraction: 0.8)) {
-                isAnalyzing = false
-                showResults = true
+                // Update bio if changed
+                if !bio.isEmpty {
+                    try await databaseService.updateProfile(bio: bio)
+                }
+
+                // Simulate AI analysis
+                await MainActor.run {
+                    isUploadingPhotos = false
+                }
+
+                try await Task.sleep(nanoseconds: 2_500_000_000) // 2.5 seconds
+
+                await MainActor.run {
+                    analysisResult = ProfileAnalysisResult.mockResult()
+
+                    withAnimation(.spring(response: 0.8, dampingFraction: 0.8)) {
+                        isAnalyzing = false
+                        showResults = true
+                    }
+                }
+            } catch {
+                await MainActor.run {
+                    isAnalyzing = false
+                    isUploadingPhotos = false
+                    uploadError = error.localizedDescription
+                    showUploadError = true
+                }
             }
         }
+    }
+
+    private func uploadPhotos() async throws {
+        var photosData: [ProfilePhotoData] = []
+
+        for photo in selectedPhotos {
+            // Convert UIImage to JPEG data
+            guard let imageData = photo.image.jpegData(compressionQuality: 0.8) else {
+                throw SupabaseError.serverError("Failed to convert image to JPEG")
+            }
+
+            // Upload to Supabase Storage
+            let url = try await databaseService.uploadProfilePhoto(imageData: imageData, order: photo.order)
+
+            // Create ProfilePhotoData with uploaded URL
+            let photoData = ProfilePhotoData(
+                url: url,
+                order: photo.order,
+                score: nil // Score will be added by AI analysis later
+            )
+            photosData.append(photoData)
+        }
+
+        // Update profile with all photos data
+        try await databaseService.updatePhotosData(photosData: photosData)
+
+        print("✅ Successfully uploaded \(photosData.count) photos")
     }
 }
 
@@ -139,6 +238,10 @@ struct EnhancedProfileOptimizerView: View {
 
 struct PhotoUploadSection: View {
     @Binding var selectedPhotos: [ProfilePhoto]
+    @State private var showingPhotoPicker = false
+    @State private var selectedPhotoIndex: Int?
+    @State private var pickedImage: UIImage?
+
     private let photoSlots = 6
 
     var body: some View {
@@ -164,7 +267,13 @@ struct PhotoUploadSection: View {
                     PhotoSlot(
                         photo: selectedPhotos.indices.contains(index) ? selectedPhotos[index] : nil,
                         isMain: index == 0,
-                        onTap: { addPhoto(at: index) }
+                        onTap: {
+                            selectedPhotoIndex = index
+                            showingPhotoPicker = true
+                        },
+                        onDelete: selectedPhotos.indices.contains(index) ? {
+                            removePhoto(at: index)
+                        } : nil
                     )
                 }
             }
@@ -173,12 +282,23 @@ struct PhotoUploadSection: View {
         .background(Color(.systemBackground))
         .cornerRadius(16)
         .shadow(color: .black.opacity(0.05), radius: 5, x: 0, y: 2)
+        .sheet(isPresented: $showingPhotoPicker) {
+            PhotoPicker(selectedImage: $pickedImage)
+        }
+        .onChange(of: pickedImage) { newImage in
+            if let image = newImage, let index = selectedPhotoIndex {
+                addPhoto(image: image, at: index)
+                pickedImage = nil
+                selectedPhotoIndex = nil
+            }
+        }
     }
 
-    private func addPhoto(at index: Int) {
+    private func addPhoto(image: UIImage, at index: Int) {
         let newPhoto = ProfilePhoto(
-            image: UIImage(systemName: "person.fill")!,
-            isMain: selectedPhotos.isEmpty
+            image: image,
+            isMain: index == 0,
+            order: index
         )
 
         if selectedPhotos.count > index {
@@ -187,12 +307,25 @@ struct PhotoUploadSection: View {
             selectedPhotos.append(newPhoto)
         }
     }
+
+    private func removePhoto(at index: Int) {
+        selectedPhotos.remove(at: index)
+
+        // Update order for remaining photos
+        for i in 0..<selectedPhotos.count {
+            var photo = selectedPhotos[i]
+            photo.order = i
+            photo.isMain = (i == 0)
+            selectedPhotos[i] = photo
+        }
+    }
 }
 
 struct PhotoSlot: View {
     let photo: ProfilePhoto?
     let isMain: Bool
     let onTap: () -> Void
+    let onDelete: (() -> Void)?
 
     var body: some View {
         Button(action: onTap) {
@@ -222,6 +355,7 @@ struct PhotoSlot: View {
                         )
                 }
 
+                // Main photo badge
                 if isMain && photo != nil {
                     VStack {
                         HStack {
@@ -234,6 +368,48 @@ struct PhotoSlot: View {
                                 .background(Color.purple)
                                 .cornerRadius(6)
                             Spacer()
+                        }
+                        Spacer()
+                    }
+                    .padding(6)
+                }
+
+                // Score badge (bottom left)
+                if let photo = photo, let score = photo.score {
+                    VStack {
+                        Spacer()
+                        HStack {
+                            HStack(spacing: 2) {
+                                Image(systemName: "star.fill")
+                                    .font(.caption2)
+                                    .foregroundColor(.yellow)
+                                Text(String(format: "%.1f", score))
+                                    .font(.caption2)
+                                    .fontWeight(.bold)
+                                    .foregroundColor(.white)
+                            }
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 3)
+                            .background(Color.black.opacity(0.7))
+                            .cornerRadius(6)
+                            Spacer()
+                        }
+                    }
+                    .padding(6)
+                }
+
+                // Delete button
+                if photo != nil, let deleteAction = onDelete {
+                    VStack {
+                        HStack {
+                            Spacer()
+                            Button(action: deleteAction) {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.title3)
+                                    .foregroundColor(.white)
+                                    .background(Circle().fill(Color.red))
+                            }
+                            .buttonStyle(PlainButtonStyle())
                         }
                         Spacer()
                     }

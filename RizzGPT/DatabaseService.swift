@@ -319,19 +319,97 @@ class DatabaseService: ObservableObject {
         }
     }
 
-    func uploadProfilePhoto(imageData: Data, photoIndex: Int) async throws -> String {
+    func uploadProfilePhoto(imageData: Data, order: Int) async throws -> String {
+        guard let userId = authService.currentUser?.id else {
+            throw SupabaseError.notAuthenticated
+        }
+
+        do {
+            // Upload to Supabase Storage
+            let fileName = "\(userId.uuidString)/photo_\(order)_\(UUID().uuidString).jpg"
+            _ = try await client.storage
+                .from("profile-photos")
+                .upload(
+                    fileName,
+                    data: imageData,
+                    options: FileOptions(
+                        contentType: "image/jpeg",
+                        upsert: true
+                    )
+                )
+
+            // Get public URL
+            let url = try client.storage
+                .from("profile-photos")
+                .getPublicURL(path: fileName)
+
+            return url.absoluteString
+        } catch {
+            print("❌ Failed to upload photo: \(error)")
+            throw SupabaseError.serverError("Failed to upload photo")
+        }
+    }
+
+    func updatePhotosData(photosData: [ProfilePhotoData]) async throws {
+        guard let userId = authService.currentUser?.id else {
+            throw SupabaseError.notAuthenticated
+        }
+
+        do {
+            // Create update struct
+            struct ProfilePhotosUpdate: Codable {
+                let photosData: [ProfilePhotoData]
+                let photoCount: Int
+                let updatedAt: String
+
+                enum CodingKeys: String, CodingKey {
+                    case photosData = "photos_data"
+                    case photoCount = "photo_count"
+                    case updatedAt = "updated_at"
+                }
+            }
+
+            let update = ProfilePhotosUpdate(
+                photosData: photosData,
+                photoCount: photosData.count,
+                updatedAt: ISO8601DateFormatter().string(from: Date())
+            )
+
+            try await client
+                .from("profiles")
+                .update(update)
+                .eq("user_id", value: userId.uuidString)
+                .execute()
+
+            print("✅ Updated photos_data with \(photosData.count) photos")
+        } catch {
+            print("❌ Failed to update photos data: \(error)")
+            throw SupabaseError.serverError("Failed to update profile photos")
+        }
+    }
+
+    func deleteProfilePhoto(url: String) async throws {
         guard authService.currentUser?.id != nil else {
             throw SupabaseError.notAuthenticated
         }
 
-        // TODO: Photo upload needs refactoring to match actual database schema
-        // SupabaseProfile uses photosData: [ProfilePhotoData] where ProfilePhotoData has order and score, not uploadedAt
-        throw SupabaseError.serverError("Photo upload temporarily disabled - needs schema alignment")
-    }
+        do {
+            // Extract path from URL
+            guard let urlObj = URL(string: url),
+                  let pathComponents = urlObj.pathComponents.last else {
+                throw SupabaseError.serverError("Invalid photo URL")
+            }
 
-    func deleteProfilePhoto(photoIndex: Int) async throws {
-        // TODO: Photo delete needs refactoring to match actual database schema
-        throw SupabaseError.serverError("Photo delete temporarily disabled - needs schema alignment")
+            // Delete from storage
+            try await client.storage
+                .from("profile-photos")
+                .remove(paths: [pathComponents])
+
+            print("✅ Deleted photo from storage")
+        } catch {
+            print("❌ Failed to delete photo: \(error)")
+            throw SupabaseError.serverError("Failed to delete photo")
+        }
     }
 
     // MARK: - Conversation Management
