@@ -30,6 +30,25 @@ class AuthService: ObservableObject {
         case error(SupabaseError)
     }
 
+    enum ValidationResult {
+        case valid
+        case invalid(String)
+
+        var isValid: Bool {
+            if case .valid = self {
+                return true
+            }
+            return false
+        }
+
+        var errorMessage: String? {
+            if case .invalid(let message) = self {
+                return message
+            }
+            return nil
+        }
+    }
+
     // MARK: - Database Insert Types
 
     private struct UserInsert: Encodable {
@@ -132,9 +151,98 @@ class AuthService: ObservableObject {
         clearBiometricCredentials()
     }
 
+    // MARK: - Input Validation
+
+    /// Validates email format
+    func validateEmail(_ email: String) -> ValidationResult {
+        let trimmedEmail = email.trimmingCharacters(in: .whitespaces)
+
+        // Check if empty
+        if trimmedEmail.isEmpty {
+            return .invalid("Email is required")
+        }
+
+        // Check format using regex
+        let emailRegex = "[A-Z0-9a-z._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,64}"
+        let emailPredicate = NSPredicate(format: "SELF MATCHES %@", emailRegex)
+
+        if !emailPredicate.evaluate(with: trimmedEmail) {
+            return .invalid("Please enter a valid email address")
+        }
+
+        return .valid
+    }
+
+    /// Validates password strength
+    func validatePassword(_ password: String) -> ValidationResult {
+        // Check minimum length
+        if password.isEmpty {
+            return .invalid("Password is required")
+        }
+
+        if password.count < 8 {
+            return .invalid("Password must be at least 8 characters")
+        }
+
+        // Check for at least one number
+        if !password.contains(where: { $0.isNumber }) {
+            return .invalid("Password must contain at least one number")
+        }
+
+        // Check for at least one uppercase letter
+        if !password.contains(where: { $0.isUppercase }) {
+            return .invalid("Password must contain at least one uppercase letter")
+        }
+
+        // Check for at least one lowercase letter
+        if !password.contains(where: { $0.isLowercase }) {
+            return .invalid("Password must contain at least one lowercase letter")
+        }
+
+        return .valid
+    }
+
+    /// Validates full name
+    func validateFullName(_ name: String) -> ValidationResult {
+        let trimmedName = name.trimmingCharacters(in: .whitespaces)
+
+        if trimmedName.isEmpty {
+            return .invalid("Name is required")
+        }
+
+        if trimmedName.count < 2 {
+            return .invalid("Name must be at least 2 characters")
+        }
+
+        // Check if name contains only letters and spaces
+        let nameRegex = "^[a-zA-Z\\s]+$"
+        let namePredicate = NSPredicate(format: "SELF MATCHES %@", nameRegex)
+
+        if !namePredicate.evaluate(with: trimmedName) {
+            return .invalid("Name can only contain letters and spaces")
+        }
+
+        return .valid
+    }
+
     // MARK: - Email/Password Authentication
 
     func signUp(email: String, password: String, fullName: String) async throws {
+        // Validate inputs before attempting signup
+        let emailValidation = validateEmail(email)
+        if case .invalid(let message) = emailValidation {
+            throw SupabaseError.serverError(message)
+        }
+
+        let passwordValidation = validatePassword(password)
+        if case .invalid(let message) = passwordValidation {
+            throw SupabaseError.serverError(message)
+        }
+
+        let nameValidation = validateFullName(fullName)
+        if case .invalid(let message) = nameValidation {
+            throw SupabaseError.serverError(message)
+        }
         do {
             let response = try await client.auth.signUp(
                 email: email,
@@ -172,6 +280,16 @@ class AuthService: ObservableObject {
     }
 
     func signIn(email: String, password: String) async throws {
+        // Validate inputs before attempting signin
+        let emailValidation = validateEmail(email)
+        if case .invalid(let message) = emailValidation {
+            throw SupabaseError.serverError(message)
+        }
+
+        if password.isEmpty {
+            throw SupabaseError.serverError("Password is required")
+        }
+
         do {
             let session = try await client.auth.signIn(
                 email: email,

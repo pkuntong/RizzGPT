@@ -19,6 +19,12 @@ struct LoginView: View {
     @State private var isLoading = false
     @State private var canUseBiometrics = false
 
+    // Validation states
+    @State private var emailError: String?
+    @State private var passwordError: String?
+    @State private var nameError: String?
+    @State private var hasAttemptedSubmit = false
+
     var body: some View {
         NavigationView {
             ScrollView {
@@ -48,21 +54,84 @@ struct LoginView: View {
                     // Form fields
                     VStack(spacing: 16) {
                         if isSignUp {
-                            TextField("Full Name", text: $fullName)
-                                .textFieldStyle(.roundedBorder)
-                                .autocapitalization(.words)
-                                .textContentType(.name)
+                            VStack(alignment: .leading, spacing: 4) {
+                                TextField("Full Name", text: $fullName)
+                                    .textFieldStyle(.roundedBorder)
+                                    .autocapitalization(.words)
+                                    .textContentType(.name)
+                                    .onChange(of: fullName) { _ in
+                                        if hasAttemptedSubmit {
+                                            validateName()
+                                        }
+                                    }
+
+                                if let error = nameError {
+                                    Text(error)
+                                        .font(.caption)
+                                        .foregroundColor(.red)
+                                }
+                            }
                         }
 
-                        TextField("Email", text: $email)
-                            .textFieldStyle(.roundedBorder)
-                            .textContentType(.emailAddress)
-                            .autocapitalization(.none)
-                            .keyboardType(.emailAddress)
+                        VStack(alignment: .leading, spacing: 4) {
+                            TextField("Email", text: $email)
+                                .textFieldStyle(.roundedBorder)
+                                .textContentType(.emailAddress)
+                                .autocapitalization(.none)
+                                .keyboardType(.emailAddress)
+                                .onChange(of: email) { _ in
+                                    if hasAttemptedSubmit {
+                                        validateEmail()
+                                    }
+                                }
 
-                        SecureField("Password", text: $password)
-                            .textFieldStyle(.roundedBorder)
-                            .textContentType(isSignUp ? .newPassword : .password)
+                            if let error = emailError {
+                                Text(error)
+                                    .font(.caption)
+                                    .foregroundColor(.red)
+                            }
+                        }
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            SecureField("Password", text: $password)
+                                .textFieldStyle(.roundedBorder)
+                                .textContentType(isSignUp ? .newPassword : .password)
+                                .onChange(of: password) { _ in
+                                    if hasAttemptedSubmit {
+                                        validatePassword()
+                                    }
+                                }
+
+                            if let error = passwordError {
+                                Text(error)
+                                    .font(.caption)
+                                    .foregroundColor(.red)
+                            }
+
+                            // Password requirements for signup
+                            if isSignUp && password.isEmpty == false {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    PasswordRequirement(
+                                        text: "At least 8 characters",
+                                        isMet: password.count >= 8
+                                    )
+                                    PasswordRequirement(
+                                        text: "One uppercase letter",
+                                        isMet: password.contains(where: { $0.isUppercase })
+                                    )
+                                    PasswordRequirement(
+                                        text: "One lowercase letter",
+                                        isMet: password.contains(where: { $0.isLowercase })
+                                    )
+                                    PasswordRequirement(
+                                        text: "One number",
+                                        isMet: password.contains(where: { $0.isNumber })
+                                    )
+                                }
+                                .font(.caption)
+                                .padding(.top, 4)
+                            }
+                        }
 
                         if !isSignUp {
                             HStack {
@@ -184,20 +253,30 @@ struct LoginView: View {
     }
 
     private var isFormValid: Bool {
+        // Use validation instead of simple checks
+        if !hasAttemptedSubmit {
+            // Before first submit, just check if fields aren't empty
+            if isSignUp {
+                return !email.isEmpty && !password.isEmpty && !fullName.isEmpty
+            } else {
+                return !email.isEmpty && !password.isEmpty
+            }
+        }
+
+        // After first submit attempt, check validation errors
         if isSignUp {
-            return !email.isEmpty &&
-                   !password.isEmpty &&
-                   !fullName.isEmpty &&
-                   password.count >= 6 &&
-                   email.contains("@")
+            return emailError == nil && passwordError == nil && nameError == nil
         } else {
-            return !email.isEmpty &&
-                   !password.isEmpty &&
-                   email.contains("@")
+            return emailError == nil && passwordError == nil
         }
     }
 
     private func handleAuth() {
+        // Validate all fields first
+        guard validateAll() else {
+            return // Don't proceed if validation fails
+        }
+
         isLoading = true
 
         Task {
@@ -242,6 +321,42 @@ struct LoginView: View {
                 showError = true
             }
             isLoading = false
+        }
+    }
+
+    // MARK: - Validation Methods
+
+    private func validateEmail() {
+        let result = authService.validateEmail(email)
+        emailError = result.errorMessage
+    }
+
+    private func validatePassword() {
+        if isSignUp {
+            let result = authService.validatePassword(password)
+            passwordError = result.errorMessage
+        } else {
+            // For sign in, just check if it's not empty
+            passwordError = password.isEmpty ? "Password is required" : nil
+        }
+    }
+
+    private func validateName() {
+        let result = authService.validateFullName(fullName)
+        nameError = result.errorMessage
+    }
+
+    private func validateAll() -> Bool {
+        hasAttemptedSubmit = true
+
+        validateEmail()
+        validatePassword()
+
+        if isSignUp {
+            validateName()
+            return emailError == nil && passwordError == nil && nameError == nil
+        } else {
+            return emailError == nil && passwordError == nil
         }
     }
 }
@@ -341,6 +456,24 @@ struct PasswordResetSheet: View {
                 showError = true
             }
             isLoading = false
+        }
+    }
+}
+
+// MARK: - Password Requirement View
+
+struct PasswordRequirement: View {
+    let text: String
+    let isMet: Bool
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: isMet ? "checkmark.circle.fill" : "circle")
+                .font(.caption)
+                .foregroundColor(isMet ? .green : .secondary)
+
+            Text(text)
+                .foregroundColor(isMet ? .green : .secondary)
         }
     }
 }
