@@ -319,7 +319,7 @@ class DatabaseService: ObservableObject {
         }
     }
 
-    func uploadProfilePhoto(imageData: Data, order: Int) async throws -> String {
+    func uploadProfilePhoto(imageData: Data, order: Int) async throws -> (url: String, score: Double) {
         guard let userId = authService.currentUser?.id else {
             throw SupabaseError.notAuthenticated
         }
@@ -343,7 +343,16 @@ class DatabaseService: ObservableObject {
                 .from("profile-photos")
                 .getPublicURL(path: fileName)
 
-            return url.absoluteString
+            // Score photo with AI (async, don't block on failure)
+            var photoScore: Double = 7.5 // Default score
+            do {
+                photoScore = try await APIService.shared.scorePhoto(imageData: imageData)
+                print("✅ Photo scored: \(photoScore)/10")
+            } catch {
+                print("⚠️ Photo scoring failed, using default: \(error)")
+            }
+
+            return (url.absoluteString, photoScore)
         } catch {
             print("❌ Failed to upload photo: \(error)")
             throw SupabaseError.serverError("Failed to upload photo")
@@ -533,9 +542,20 @@ class DatabaseService: ObservableObject {
             // Call database function to increment AI request counter
             try await client.rpc("increment_ai_requests", params: ["user_uuid": userId.uuidString]).execute()
 
-            // TODO: Replace with actual AI service call
-            let mockOpener = "Hey \(matchName)! I noticed you're into \(matchInterests.first ?? "adventure"). What's your favorite spot?"
-            let mockSuccessRate = Int.random(in: 65...85)
+            // Call AI service to generate opener
+            let interestsString = matchInterests.joined(separator: ", ")
+            let attentionGrabberType = AttentionGrabber.allCases.first { $0.displayName.lowercased().contains(attentionGrabber?.lowercased() ?? "interest") } ?? .interest
+
+            let aiOpeners = try await APIService.shared.generateConversationStarters(
+                matchName: matchName,
+                interests: interestsString,
+                attentionGrabber: attentionGrabberType
+            )
+
+            // Use first AI-generated opener
+            let opener = aiOpeners.first ?? ConversationOpener(text: "Hey \(matchName)!", explanation: "Simple greeting", successRate: 0.5, category: .interest)
+            let mockOpener = opener.text
+            let mockSuccessRate = Int(opener.successRate * 100)
 
             let newStarter = ConversationStarterInsert(
                 userId: userId.uuidString,
@@ -657,12 +677,24 @@ class DatabaseService: ObservableObject {
             // Call database function to increment AI request counter
             try await client.rpc("increment_ai_requests", params: ["user_uuid": userId.uuidString]).execute()
 
-            // TODO: Replace with actual AI service call
-            let mockSuggestions = [
-                AISuggestionData(text: "That's amazing! Tell me more about what got you into that.", confidence: 0.85, reasoning: "Shows genuine interest"),
-                AISuggestionData(text: "I love that! We should definitely explore that together sometime.", confidence: 0.78, reasoning: "Forward but not pushy"),
-                AISuggestionData(text: "You have great taste! What's next on your list?", confidence: 0.72, reasoning: "Keeps conversation flowing")
-            ]
+            // Call AI service to generate response suggestions
+            let toneEnum = ChatTone.allCases.first { $0.displayName.lowercased() == desiredTone.lowercased() } ?? .sincere
+            let contextEnum = ChatContext.allCases.first { $0.displayName.lowercased().contains(responseContext.lowercased()) } ?? .ongoingChat
+
+            let aiSuggestions = try await APIService.shared.generateResponseSuggestions(
+                conversationContext: "\(conversationContext)\n\nLast message: \(lastMessage)",
+                tone: toneEnum,
+                context: contextEnum
+            )
+
+            // Convert to AISuggestionData
+            let mockSuggestions = aiSuggestions.map {
+                AISuggestionData(
+                    text: $0.text,
+                    confidence: $0.successProbability,
+                    reasoning: "AI-generated \($0.tone.displayName) response"
+                )
+            }
 
             let newResponse = ChatResponseInsert(
                 userId: userId.uuidString,
@@ -774,16 +806,31 @@ class DatabaseService: ObservableObject {
         }
 
         do {
-            // TODO: Replace with actual AI-generated strategy
-            let mockWeeklyGoals = [
-                WeeklyGoalInsert(title: "Start 3 conversations", description: "Reach out to new matches", isCompleted: false, targetCount: 3, currentCount: 0),
-                WeeklyGoalInsert(title: "Update profile photos", description: "Add 2 new photos", isCompleted: false, targetCount: 2, currentCount: 0)
-            ]
+            // Call AI service to generate personalized strategy
+            let aiStrategy = try await APIService.shared.generateDatingStrategy(
+                experienceLevel: assessmentAnswers["experience"] ?? "intermediate",
+                challenge: challenges.first ?? "Starting conversations",
+                goal: datingGoal
+            )
+
+            // Convert AI strategy to database format
+            let mockWeeklyGoals = aiStrategy.weeklyGoals.enumerated().map { index, goal in
+                WeeklyGoalInsert(
+                    title: goal,
+                    description: "Week \(index + 1) goal",
+                    isCompleted: false,
+                    targetCount: 1,
+                    currentCount: 0
+                )
+            }
 
             let mockAchievements = [
                 AchievementInsert(title: "First Match", description: "Matched with someone", isUnlocked: false, unlockedAt: nil),
                 AchievementInsert(title: "Conversation Starter", description: "Started 5 conversations", isUnlocked: false, unlockedAt: nil)
             ]
+
+            // Use AI-generated action items as personalized advice
+            let personalizedAdvice = aiStrategy.actionItems.joined(separator: "\n• ")
 
             let newStrategy = DatingStrategyInsert(
                 userId: userId.uuidString,
@@ -791,7 +838,7 @@ class DatabaseService: ObservableObject {
                 datingGoal: datingGoal,
                 preferredStyle: preferredStyle,
                 challenges: challenges,
-                personalizedAdvice: "Based on your goals, focus on authentic connections and be yourself.",
+                personalizedAdvice: personalizedAdvice,
                 weeklyGoals: mockWeeklyGoals,
                 achievements: mockAchievements,
                 strategyVersion: 1

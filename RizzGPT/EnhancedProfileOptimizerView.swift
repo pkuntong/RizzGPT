@@ -215,14 +215,14 @@ struct EnhancedProfileOptimizerView: View {
                 throw SupabaseError.serverError("Failed to convert image to JPEG")
             }
 
-            // Upload to Supabase Storage
-            let url = try await databaseService.uploadProfilePhoto(imageData: imageData, order: photo.order)
+            // Upload to Supabase Storage and get AI score
+            let (url, score) = try await databaseService.uploadProfilePhoto(imageData: imageData, order: photo.order)
 
-            // Create ProfilePhotoData with uploaded URL
+            // Create ProfilePhotoData with uploaded URL and AI score
             let photoData = ProfilePhotoData(
                 url: url,
                 order: photo.order,
-                score: nil // Score will be added by AI analysis later
+                score: score // AI-generated quality score
             )
             photosData.append(photoData)
         }
