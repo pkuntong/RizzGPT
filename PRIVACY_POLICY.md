@@ -4,7 +4,7 @@
 
 ## Introduction
 
-RizzGPT ("we," "our," or "us") respects your privacy and is committed to protecting your personal information. This Privacy Policy explains how we collect, use, disclose, and safeguard your information when you use our mobile application RizzGPT (the "App").
+RizzGPT we respects your privacy and is committed to protecting your personal information. This Privacy Policy explains how we collect, use, disclose, and safeguard your information when you use our mobile application RizzGPT (the "App").
 
 ## Information We Collect
 
