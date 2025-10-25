@@ -11,7 +11,10 @@
   "dependencies": {
     "react": "19.2.0",
     "react-dom": "19.2.0",
-    "next": "16.0.0"
+    "next": "16.0.0",
+    "@rizzgpt/shared-types": "file:../../packages/shared-types",
+    "@rizzgpt/shared-utils": "file:../../packages/shared-utils",
+    "@rizzgpt/shared-api": "file:../../packages/shared-api"
   },
   "devDependencies": {
     "typescript": "^5",
