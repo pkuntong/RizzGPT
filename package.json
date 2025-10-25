@@ -1,0 +1,44 @@
+{
+  "name": "rizzgpt-monorepo",
+  "version": "1.0.0",
+  "description": "RizzGPT - AI Dating Coach App (Monorepo)",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "test": "turbo run test",
+    "clean": "turbo run clean",
+    "ios:dev": "cd apps/ios && xcodebuild -project RizzGPT.xcodeproj -scheme RizzGPT -destination 'platform=iOS Simulator,name=iPhone 17' build",
+    "ios:run": "cd apps/ios && xcrun simctl launch booted paukuntong.RizzGPT",
+    "web:dev": "cd apps/web && npm run dev",
+    "web:build": "cd apps/web && npm run build"
+  },
+  "devDependencies": {
+    "turbo": "^1.10.12",
+    "@types/node": "^20.0.0",
+    "typescript": "^5.0.0"
+  },
+  "engines": {
+    "node": ">=18.0.0",
+    "npm": ">=8.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/pkuntong/RizzGPT.git"
+  },
+  "keywords": [
+    "dating",
+    "ai",
+    "coach",
+    "swift",
+    "react",
+    "monorepo"
+  ],
+  "author": "RizzGPT Team",
+  "license": "MIT"
+}

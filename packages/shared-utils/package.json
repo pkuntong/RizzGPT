@@ -1,0 +1,21 @@
+{
+  "name": "@rizzgpt/shared-utils",
+  "version": "1.0.0",
+  "description": "Shared utility functions for RizzGPT",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@rizzgpt/shared-types": "file:../shared-types"
+  },
+  "devDependencies": {
+    "typescript": "^5.0.0"
+  },
+  "files": [
+    "dist"
+  ]
+}
