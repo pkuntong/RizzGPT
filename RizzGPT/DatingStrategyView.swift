@@ -772,4 +772,7 @@ struct AchievementCard: View {
 
 #Preview {
     DatingStrategyView()
+        .environmentObject(AuthService.shared)
+        .environmentObject(DatabaseService.shared)
+        .environmentObject(RealtimeService.shared)
 }

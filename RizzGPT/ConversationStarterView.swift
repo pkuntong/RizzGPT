@@ -548,4 +548,7 @@ class OpenerGenerator {
 
 #Preview {
     ConversationStarterView()
+        .environmentObject(AuthService.shared)
+        .environmentObject(DatabaseService.shared)
+        .environmentObject(RealtimeService.shared)
 }

@@ -134,4 +134,7 @@ struct MainTabView: View {
 
 #Preview {
     ContentView()
+        .environmentObject(AuthService.shared)
+        .environmentObject(DatabaseService.shared)
+        .environmentObject(RealtimeService.shared)
 }

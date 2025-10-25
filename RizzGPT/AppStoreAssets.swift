@@ -274,8 +274,8 @@ struct LaunchTask {
 
 struct AppConfiguration {
     // Build Settings
-    static let bundleID = "com.rizzgpt.ios"
-    static let teamID = "YOUR_TEAM_ID" // Replace with your actual team ID
+    static let bundleID = "paukuntong.RizzGPT"
+    static let teamID = "FQR3RAH9NH"
     static let minimumIOSVersion = "16.0"
 
     // API Configuration
@@ -293,8 +293,8 @@ struct AppConfiguration {
     static let enableCrashReporting = true
 
     // In-App Purchase Product IDs
-    static let monthlySubscriptionProductID = "com.rizzgpt.premium.monthly"
-    static let yearlySubscriptionProductID = "com.rizzgpt.premium.yearly"
+    static let monthlySubscriptionProductID = "paukuntong.RizzGPT.premium.monthly"
+    static let yearlySubscriptionProductID = "paukuntong.RizzGPT.premium.yearly"
 
     // URLs
     static let termsOfServiceURL = URL(string: "https://rizzgpt.app/terms")!

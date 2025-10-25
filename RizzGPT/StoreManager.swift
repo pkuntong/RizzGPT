@@ -18,8 +18,8 @@ class StoreManager: ObservableObject {
     @Published var isPremium: Bool = false
 
     // Product IDs - these should match your App Store Connect configuration
-    private let monthlySubscriptionID = "com.rizzgpt.premium.monthly"
-    private let yearlySubscriptionID = "com.rizzgpt.premium.yearly"
+    private let monthlySubscriptionID = "paukuntong.RizzGPT.premium.monthly"
+    private let yearlySubscriptionID = "paukuntong.RizzGPT.premium.yearly"
 
     private var updateListenerTask: Task<Void, Error>?
 

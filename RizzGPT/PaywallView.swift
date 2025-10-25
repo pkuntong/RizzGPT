@@ -342,4 +342,7 @@ struct SubscriptionCard: View {
 
 #Preview {
     PaywallView()
+        .environmentObject(AuthService.shared)
+        .environmentObject(DatabaseService.shared)
+        .environmentObject(RealtimeService.shared)
 }

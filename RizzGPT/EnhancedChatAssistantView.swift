@@ -480,4 +480,7 @@ class ResponseGenerator {
 
 #Preview {
     EnhancedChatAssistantView()
+        .environmentObject(AuthService.shared)
+        .environmentObject(DatabaseService.shared)
+        .environmentObject(RealtimeService.shared)
 }

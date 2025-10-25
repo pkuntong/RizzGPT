@@ -25,7 +25,7 @@ class AuthService: ObservableObject {
 
     enum AuthState {
         case loading
-        case authenticated(SupabaseUser)
+        case authenticated
         case unauthenticated
         case error(SupabaseError)
     }
@@ -116,7 +116,7 @@ class AuthService: ObservableObject {
             // Fetch user data from database
             if let user = try await fetchUserData(userId: session.user.id) {
                 self.currentUser = user
-                authState = .authenticated(user)
+                authState = .authenticated
 
                 // Update last seen timestamp
                 await updateLastSeen()
@@ -264,7 +264,7 @@ class AuthService: ObservableObject {
             // Fetch the created user
             if let user = try await fetchUserData(userId: session.user.id) {
                 self.currentUser = user
-                authState = .authenticated(user)
+                authState = .authenticated
             }
 
         } catch let error as SupabaseError {
@@ -301,7 +301,7 @@ class AuthService: ObservableObject {
             // Fetch user data
             if let user = try await fetchUserData(userId: session.user.id) {
                 self.currentUser = user
-                authState = .authenticated(user)
+                authState = .authenticated
 
                 // Update last seen
                 await updateLastSeen()
@@ -350,7 +350,7 @@ class AuthService: ObservableObject {
             // Check if user exists in database
             if let user = try await fetchUserData(userId: session.user.id) {
                 self.currentUser = user
-                authState = .authenticated(user)
+                authState = .authenticated
             } else {
                 // Create user record for new Apple sign-in
                 let fullName = [credential.fullName?.givenName, credential.fullName?.familyName]

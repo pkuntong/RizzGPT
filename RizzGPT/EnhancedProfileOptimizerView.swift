@@ -733,4 +733,7 @@ struct ImprovementCard: View {
 
 #Preview {
     EnhancedProfileOptimizerView()
+        .environmentObject(AuthService.shared)
+        .environmentObject(DatabaseService.shared)
+        .environmentObject(RealtimeService.shared)
 }

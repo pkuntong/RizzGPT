@@ -178,4 +178,7 @@ struct FeatureCard: View {
 
 #Preview {
     HomeView()
+        .environmentObject(AuthService.shared)
+        .environmentObject(DatabaseService.shared)
+        .environmentObject(RealtimeService.shared)
 }
