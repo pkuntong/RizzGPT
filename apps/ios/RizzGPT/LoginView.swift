@@ -27,10 +27,15 @@ struct LoginView: View {
 
     var body: some View {
         NavigationView {
-            ScrollView {
-                VStack(spacing: 24) {
-                    // Logo and title
-                    VStack(spacing: 12) {
+            ZStack {
+                // Background to fill entire screen
+                Color(UIColor.systemBackground)
+                    .ignoresSafeArea()
+                
+                ScrollView {
+                    VStack(spacing: 24) {
+                        // Logo and title
+                        VStack(spacing: 12) {
                         Image(systemName: "heart.circle.fill")
                             .font(.system(size: 80))
                             .foregroundStyle(
@@ -234,8 +239,10 @@ struct LoginView: View {
                     }
 
                     Spacer()
+                    }
+                    .padding(24)
+                    .frame(maxWidth: 600)
                 }
-                .padding(24)
             }
             .navigationBarHidden(true)
             .alert("Error", isPresented: $showError) {
