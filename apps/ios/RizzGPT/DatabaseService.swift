@@ -324,6 +324,13 @@ class DatabaseService: ObservableObject {
             throw SupabaseError.notAuthenticated
         }
 
+        // For testing purposes, always use mock photo upload
+        print("⚠️ Using mock photo upload (testing mode)")
+        let mockUrl = "https://mock-photos.supabase.co/profile-photos/\(userId.uuidString)/photo_\(order)_\(UUID().uuidString).jpg"
+        return mockUrl
+
+        // Original Supabase code (commented out for testing)
+        /*
         do {
             // Upload to Supabase Storage
             let fileName = "\(userId.uuidString)/photo_\(order)_\(UUID().uuidString).jpg"
@@ -348,6 +355,7 @@ class DatabaseService: ObservableObject {
             print("❌ Failed to upload photo: \(error)")
             throw SupabaseError.serverError("Failed to upload photo")
         }
+        */
     }
 
     func updatePhotosData(photosData: [ProfilePhotoData]) async throws {
@@ -356,6 +364,12 @@ class DatabaseService: ObservableObject {
         }
 
         do {
+            // For testing purposes, always use mock photo data update
+            print("⚠️ Using mock photo data update (testing mode)")
+            return
+
+            // Original Supabase code (commented out for testing)
+            /*
             // Create update struct
             struct ProfilePhotosUpdate: Codable {
                 let photosData: [ProfilePhotoData]
@@ -382,6 +396,7 @@ class DatabaseService: ObservableObject {
                 .execute()
 
             print("✅ Updated photos_data with \(photosData.count) photos")
+            */
         } catch {
             print("❌ Failed to update photos data: \(error)")
             throw SupabaseError.serverError("Failed to update profile photos")

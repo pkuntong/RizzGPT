@@ -330,7 +330,10 @@ struct LoginView: View {
             }
         case .failure(let error):
             print("Apple Sign-In failed: \(error)")
-            showError = true
+            // Don't show error for user cancellation
+            if (error as NSError).code != ASAuthorizationError.canceled.rawValue {
+                showError = true
+            }
         }
     }
 
