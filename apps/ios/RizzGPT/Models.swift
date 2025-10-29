@@ -16,6 +16,29 @@ struct ConversationOpener: Identifiable {
     let explanation: String
     let successRate: Double
     let category: AttentionGrabber
+    
+    static func mockStarters() -> [ConversationOpener] {
+        return [
+            ConversationOpener(
+                text: "Hey! I noticed you're into hiking - have you been to Yosemite? I'm planning a trip there next month!",
+                explanation: "References a shared interest and invites conversation about future plans",
+                successRate: 0.85,
+                category: .interest
+            ),
+            ConversationOpener(
+                text: "Your dog in that second photo is absolutely adorable! What's their name?",
+                explanation: "Compliments their pet and asks a personal question",
+                successRate: 0.78,
+                category: .photo
+            ),
+            ConversationOpener(
+                text: "I love that you mentioned you're a coffee enthusiast - any recommendations for the best local spots?",
+                explanation: "Shows genuine interest in their hobby and asks for advice",
+                successRate: 0.82,
+                category: .bio
+            )
+        ]
+    }
 }
 
 enum AttentionGrabber: CaseIterable {

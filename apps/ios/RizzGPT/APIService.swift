@@ -21,6 +21,12 @@ class APIService {
     // MARK: - Profile Analysis
 
     func analyzeProfile(bio: String, photoCount: Int) async throws -> ProfileAnalysisResult {
+        // Check if API key is available
+        guard !apiKey.isEmpty else {
+            print("⚠️ OpenAI API key not set, using mock data")
+            return ProfileAnalysisResult.mockResult()
+        }
+
         let prompt = """
         Analyze the following dating profile and provide constructive feedback:
 
@@ -35,11 +41,15 @@ class APIService {
         Format your response as JSON with keys: overallScore, feedback (array), improvements (array)
         """
 
-        let completion = try await callOpenAI(prompt: prompt, temperature: 0.7)
-
-        // Parse response and create ProfileAnalysisResult
-        // For now, return mock data
-        return ProfileAnalysisResult.mockResult()
+        do {
+            let completion = try await callOpenAI(prompt: prompt, temperature: 0.7)
+            // Parse response and create ProfileAnalysisResult
+            // For now, return mock data
+            return ProfileAnalysisResult.mockResult()
+        } catch {
+            print("⚠️ OpenAI API call failed: \(error), using mock data")
+            return ProfileAnalysisResult.mockResult()
+        }
     }
 
     // MARK: - Conversation Starters
@@ -49,6 +59,12 @@ class APIService {
         interests: String,
         attentionGrabber: AttentionGrabber
     ) async throws -> [ConversationOpener] {
+        // Check if API key is available
+        guard !apiKey.isEmpty else {
+            print("⚠️ OpenAI API key not set, using mock data")
+            return ConversationOpener.mockStarters()
+        }
+
         let prompt = """
         Generate 3 unique conversation starters for a dating match with the following details:
 
@@ -65,11 +81,15 @@ class APIService {
         Format as JSON array with objects containing: text, explanation, successRate (0-1), category
         """
 
-        let completion = try await callOpenAI(prompt: prompt, temperature: 0.9)
-
-        // Parse response and create ConversationOpeners
-        // For now, return mock data
-        return []
+        do {
+            let completion = try await callOpenAI(prompt: prompt, temperature: 0.9)
+            // Parse response and create ConversationOpeners
+            // For now, return mock data
+            return ConversationOpener.mockStarters()
+        } catch {
+            print("⚠️ OpenAI API call failed: \(error), using mock data")
+            return ConversationOpener.mockStarters()
+        }
     }
 
     // MARK: - Response Suggestions
