@@ -295,9 +295,14 @@ struct LoginView: View {
                     try await authService.signIn(email: email, password: password)
                 }
             } catch {
-                showError = true
+                print("Authentication error: \(error)")
+                await MainActor.run {
+                    showError = true
+                }
             }
-            isLoading = false
+            await MainActor.run {
+                isLoading = false
+            }
         }
     }
 
@@ -310,12 +315,21 @@ struct LoginView: View {
                     do {
                         try await authService.signInWithApple(credential: credential)
                     } catch {
-                        showError = true
+                        print("Apple Sign-In error: \(error)")
+                        await MainActor.run {
+                            showError = true
+                        }
                     }
-                    isLoading = false
+                    await MainActor.run {
+                        isLoading = false
+                    }
                 }
+            } else {
+                print("Failed to get Apple ID credential")
+                showError = true
             }
-        case .failure:
+        case .failure(let error):
+            print("Apple Sign-In failed: \(error)")
             showError = true
         }
     }
@@ -326,9 +340,14 @@ struct LoginView: View {
             do {
                 try await authService.signInWithBiometrics()
             } catch {
-                showError = true
+                print("Biometric authentication error: \(error)")
+                await MainActor.run {
+                    showError = true
+                }
             }
-            isLoading = false
+            await MainActor.run {
+                isLoading = false
+            }
         }
     }
 
