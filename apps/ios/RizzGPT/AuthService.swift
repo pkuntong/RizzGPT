@@ -243,6 +243,14 @@ class AuthService: ObservableObject {
         if case .invalid(let message) = nameValidation {
             throw SupabaseError.serverError(message)
         }
+
+        // For testing purposes, always use mock authentication
+        print("⚠️ Using mock authentication for Sign Up (testing mode)")
+        await createMockUserFromSignUp(email: email, fullName: fullName)
+        return
+
+        // Original Supabase code (commented out for testing)
+        /*
         do {
             let response = try await client.auth.signUp(
                 email: email,
@@ -268,16 +276,20 @@ class AuthService: ObservableObject {
             }
 
         } catch let error as SupabaseError {
-            self.error = error
-            authState = .error(error)
-            throw error
-        } catch {
             print("Sign-Up Supabase error: \(error)")
             
             // Fallback: Create a mock user for testing purposes
             print("⚠️ Supabase unavailable, creating mock user for email sign-up")
             await createMockUserFromSignUp(email: email, fullName: fullName)
+            
+        } catch {
+            print("Sign-Up general error: \(error)")
+            
+            // Fallback: Create a mock user for testing purposes
+            print("⚠️ Authentication service unavailable, creating mock user for email sign-up")
+            await createMockUserFromSignUp(email: email, fullName: fullName)
         }
+        */
     }
     
     private func createMockUserFromSignUp(email: String, fullName: String) async {
@@ -322,6 +334,13 @@ class AuthService: ObservableObject {
             throw SupabaseError.serverError("Password is required")
         }
 
+        // For testing purposes, always use mock authentication
+        print("⚠️ Using mock authentication for Sign In (testing mode)")
+        await createMockUserFromEmail(email)
+        return
+
+        // Original Supabase code (commented out for testing)
+        /*
         do {
             let session = try await client.auth.signIn(
                 email: email,
@@ -355,6 +374,7 @@ class AuthService: ObservableObject {
             print("⚠️ Supabase unavailable, creating mock user for email sign-in")
             await createMockUserFromEmail(email)
         }
+        */
     }
     
     private func createMockUserFromEmail(_ email: String) async {
@@ -395,6 +415,13 @@ class AuthService: ObservableObject {
     // MARK: - Social Authentication
 
     func signInWithApple(credential: ASAuthorizationAppleIDCredential) async throws {
+        // For testing purposes, always use mock authentication
+        print("⚠️ Using mock authentication for Apple Sign-In (testing mode)")
+        await createMockUserFromAppleCredential(credential)
+        return
+
+        // Original Supabase code (commented out for testing)
+        /*
         // Extract identity token
         guard let identityToken = credential.identityToken,
               let tokenString = String(data: identityToken, encoding: .utf8) else {
@@ -437,6 +464,7 @@ class AuthService: ObservableObject {
             print("⚠️ Supabase unavailable, creating mock user for Apple Sign-In")
             await createMockUserFromAppleCredential(credential)
         }
+        */
     }
     
     private func createMockUserFromAppleCredential(_ credential: ASAuthorizationAppleIDCredential) async {
