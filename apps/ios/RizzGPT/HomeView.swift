@@ -10,6 +10,7 @@ import SwiftUI
 struct HomeView: View {
     @EnvironmentObject var authService: AuthService
     @EnvironmentObject var databaseService: DatabaseService
+    @State private var showPaywall = false
 
     var body: some View {
         NavigationView {
@@ -65,7 +66,45 @@ struct HomeView: View {
                         }
                     }
                     .padding(.top, 20)
-                    
+
+                    // Premium Upgrade Button (only show if not premium)
+                    if let user = authService.currentUser, !authService.checkSubscriptionStatus() {
+                        Button(action: {
+                            showPaywall = true
+                        }) {
+                            HStack(spacing: 12) {
+                                Image(systemName: "crown.fill")
+                                    .font(.title3)
+
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("Upgrade to Premium")
+                                        .font(.headline)
+                                        .fontWeight(.bold)
+
+                                    Text("Unlock unlimited AI-powered features")
+                                        .font(.caption)
+                                }
+
+                                Spacer()
+
+                                Image(systemName: "arrow.right")
+                                    .font(.headline)
+                            }
+                            .foregroundColor(.white)
+                            .padding()
+                            .background(
+                                LinearGradient(
+                                    colors: [.yellow, .orange],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .cornerRadius(16)
+                            .shadow(color: .orange.opacity(0.3), radius: 10, x: 0, y: 5)
+                        }
+                        .padding(.horizontal)
+                    }
+
                     // Feature cards
                     LazyVGrid(columns: [
                         GridItem(.flexible()),
@@ -107,27 +146,24 @@ struct HomeView: View {
             }
             .navigationTitle("Home")
             .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button(action: {
+                        showPaywall = true
+                    }) {
+                        Image(systemName: authService.checkSubscriptionStatus() ? "crown.fill" : "crown")
+                            .foregroundColor(authService.checkSubscriptionStatus() ? .yellow : .purple)
+                    }
+                }
+
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Menu {
-                        if let user = authService.currentUser {
-                            Text(user.email)
-                                .font(.caption)
-
-                            Divider()
-
-                            Button {
-                                Task {
-                                    try? await authService.signOut()
-                                }
-                            } label: {
-                                Label("Sign Out", systemImage: "arrow.right.square")
-                            }
-                        }
-                    } label: {
-                        Image(systemName: "person.circle.fill")
+                    NavigationLink(destination: SettingsView()) {
+                        Image(systemName: "gearshape.fill")
                             .foregroundColor(.purple)
                     }
                 }
+            }
+            .sheet(isPresented: $showPaywall) {
+                PaywallView()
             }
             .background(
                 LinearGradient(
@@ -138,6 +174,7 @@ struct HomeView: View {
                 .ignoresSafeArea()
             )
         }
+        .navigationViewStyle(.stack)  // Force stack style for iPad (prevents split-view)
     }
 }
 
