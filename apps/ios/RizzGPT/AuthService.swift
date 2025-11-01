@@ -151,6 +151,59 @@ class AuthService: ObservableObject {
         clearBiometricCredentials()
     }
 
+    // MARK: - Account Deletion
+
+    func deleteAccount() async throws {
+        guard let user = currentUser else {
+            throw SupabaseError.serverError("No user logged in")
+        }
+
+        let userId = user.id
+
+        do {
+            // 1. Delete user's profile photos from storage
+            do {
+                let photosList = try await client.storage
+                    .from("profile-photos")
+                    .list(path: "\(userId.uuidString)/")
+
+                for file in photosList {
+                    try await client.storage
+                        .from("profile-photos")
+                        .remove(paths: ["\(userId.uuidString)/\(file.name)"])
+                }
+            } catch {
+                print("⚠️ Error deleting photos (may not exist): \(error)")
+                // Continue with deletion even if no photos exist
+            }
+
+            // 2. Delete user's database records first
+            // This will trigger the delete_auth_user_trigger which deletes from auth.users
+            // The CASCADE will also delete related records (profiles, etc.)
+            try await client
+                .from("users")
+                .delete()
+                .eq("id", value: userId.uuidString)
+                .execute()
+
+            print("✅ User database record deleted, auth.users should be deleted by trigger")
+
+            // 3. Sign out locally (this will clear the session)
+            try await client.auth.signOut()
+
+            // 4. Clear local state
+            self.currentUser = nil
+            self.session = nil
+            self.authState = .unauthenticated
+
+            print("✅ Account deleted successfully")
+
+        } catch {
+            print("❌ Account deletion error: \(error)")
+            throw SupabaseError.serverError("Failed to delete account: \(error.localizedDescription)")
+        }
+    }
+
     // MARK: - Input Validation
 
     /// Validates email format
@@ -244,13 +297,6 @@ class AuthService: ObservableObject {
             throw SupabaseError.serverError(message)
         }
 
-        // For testing purposes, always use mock authentication
-        print("⚠️ Using mock authentication for Sign Up (testing mode)")
-        await createMockUserFromSignUp(email: email, fullName: fullName)
-        return
-
-        // Original Supabase code (commented out for testing)
-        /*
         do {
             let response = try await client.auth.signUp(
                 email: email,
@@ -260,36 +306,32 @@ class AuthService: ObservableObject {
                 ]
             )
 
-            guard let session = response.session else {
-                throw SupabaseError.serverError("Email confirmation required")
+            // Check if we got a session (email confirmation disabled)
+            if let session = response.session {
+                // Email confirmation is disabled - we got a session immediately
+                self.session = session
+
+                // Create user record in database
+                try await createUserRecord(from: session.user, fullName: fullName)
+
+                // Fetch the created user
+                if let user = try await fetchUserData(userId: session.user.id) {
+                    self.currentUser = user
+                    authState = .authenticated
+                }
+            } else {
+                // Email confirmation is enabled - user needs to confirm email
+                print("ℹ️ Sign up successful, but email confirmation required for: \(email)")
+                
+                // Show a helpful message
+                throw SupabaseError.serverError("Please check your email to confirm your account before signing in.")
             }
 
-            self.session = session
-
-            // Create user record in database
-            try await createUserRecord(from: session.user, fullName: fullName)
-
-            // Fetch the created user
-            if let user = try await fetchUserData(userId: session.user.id) {
-                self.currentUser = user
-                authState = .authenticated
-            }
-
-        } catch let error as SupabaseError {
-            print("Sign-Up Supabase error: \(error)")
-            
-            // Fallback: Create a mock user for testing purposes
-            print("⚠️ Supabase unavailable, creating mock user for email sign-up")
-            await createMockUserFromSignUp(email: email, fullName: fullName)
-            
         } catch {
-            print("Sign-Up general error: \(error)")
-            
-            // Fallback: Create a mock user for testing purposes
-            print("⚠️ Authentication service unavailable, creating mock user for email sign-up")
-            await createMockUserFromSignUp(email: email, fullName: fullName)
+            print("Sign-Up error: \(error)")
+            authState = .error(SupabaseError.serverError(error.localizedDescription))
+            throw error
         }
-        */
     }
     
     private func createMockUserFromSignUp(email: String, fullName: String) async {
@@ -334,13 +376,6 @@ class AuthService: ObservableObject {
             throw SupabaseError.serverError("Password is required")
         }
 
-        // For testing purposes, always use mock authentication
-        print("⚠️ Using mock authentication for Sign In (testing mode)")
-        await createMockUserFromEmail(email)
-        return
-
-        // Original Supabase code (commented out for testing)
-        /*
         do {
             let session = try await client.auth.signIn(
                 email: email,
@@ -349,17 +384,37 @@ class AuthService: ObservableObject {
 
             self.session = session
 
-            // Fetch user data
-            if let user = try await fetchUserData(userId: session.user.id) {
-                self.currentUser = user
-                authState = .authenticated
+            // Fetch user data - create record if it doesn't exist
+            do {
+                if let user = try await fetchUserData(userId: session.user.id) {
+                    self.currentUser = user
+                    authState = .authenticated
 
-                // Update last seen
-                await updateLastSeen()
+                    // Update last seen
+                    await updateLastSeen()
 
-                // Save credentials for biometric auth if enabled
-                if await canUseBiometrics() {
-                    saveBiometricCredentials(email: email, password: password)
+                    // Save credentials for biometric auth if enabled
+                    if await canUseBiometrics() {
+                        saveBiometricCredentials(email: email, password: password)
+                    }
+                }
+            } catch {
+                // User exists in auth but not in users table - create record
+                print("⚠️ User record not found, creating...")
+                try await createUserRecord(from: session.user, fullName: nil)
+
+                // Fetch the newly created user
+                if let user = try await fetchUserData(userId: session.user.id) {
+                    self.currentUser = user
+                    authState = .authenticated
+
+                    // Update last seen
+                    await updateLastSeen()
+
+                    // Save credentials for biometric auth if enabled
+                    if await canUseBiometrics() {
+                        saveBiometricCredentials(email: email, password: password)
+                    }
                 }
             }
 
@@ -368,13 +423,11 @@ class AuthService: ObservableObject {
             authState = .error(error)
             throw error
         } catch {
-            print("Sign-In Supabase error: \(error)")
-            
-            // Fallback: Create a mock user for testing purposes
-            print("⚠️ Supabase unavailable, creating mock user for email sign-in")
-            await createMockUserFromEmail(email)
+            print("Sign-In error: \(error)")
+            self.error = SupabaseError.serverError(error.localizedDescription)
+            authState = .error(SupabaseError.serverError(error.localizedDescription))
+            throw error
         }
-        */
     }
     
     private func createMockUserFromEmail(_ email: String) async {
@@ -415,13 +468,6 @@ class AuthService: ObservableObject {
     // MARK: - Social Authentication
 
     func signInWithApple(credential: ASAuthorizationAppleIDCredential) async throws {
-        // For testing purposes, always use mock authentication
-        print("⚠️ Using mock authentication for Apple Sign-In (testing mode)")
-        await createMockUserFromAppleCredential(credential)
-        return
-
-        // Original Supabase code (commented out for testing)
-        /*
         // Extract identity token
         guard let identityToken = credential.identityToken,
               let tokenString = String(data: identityToken, encoding: .utf8) else {
@@ -458,13 +504,10 @@ class AuthService: ObservableObject {
             }
 
         } catch {
-            print("Apple Sign-In Supabase error: \(error)")
-            
-            // Fallback: Create a mock user for testing purposes
-            print("⚠️ Supabase unavailable, creating mock user for Apple Sign-In")
-            await createMockUserFromAppleCredential(credential)
+            print("Apple Sign-In error: \(error)")
+            authState = .error(SupabaseError.serverError(error.localizedDescription))
+            throw error
         }
-        */
     }
     
     private func createMockUserFromAppleCredential(_ credential: ASAuthorizationAppleIDCredential) async {

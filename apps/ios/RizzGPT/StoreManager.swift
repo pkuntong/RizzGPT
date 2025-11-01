@@ -18,8 +18,8 @@ class StoreManager: ObservableObject {
     @Published var isPremium: Bool = false
 
     // Product IDs - these should match your App Store Connect configuration
-    private let monthlySubscriptionID = "paukuntong.RizzGPT.premium.monthly"
-    private let yearlySubscriptionID = "paukuntong.RizzGPT.premium.yearly"
+    private let monthlySubscriptionID = "paukuntong.RizzGPT1.premium.monthly"
+    private let yearlySubscriptionID = "paukuntong.RizzGPT1.premium.yearly"
 
     private var updateListenerTask: Task<Void, Error>?
 
@@ -222,7 +222,7 @@ enum PremiumFeature {
         case .adFree:
             return "Enjoy the app without any advertisements"
         case .aiPoweredSuggestions:
-            return "Get real-time AI suggestions powered by GPT-4"
+            return "Get real-time AI-powered suggestions"
         }
     }
 

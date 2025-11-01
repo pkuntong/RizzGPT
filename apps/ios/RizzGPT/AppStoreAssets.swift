@@ -48,7 +48,7 @@ struct AppStoreMetadata {
     PREMIUM FEATURES:
     • Unlimited conversation starters
     • Advanced profile analysis
-    • AI-powered suggestions (GPT-4)
+    • Advanced AI-powered suggestions
     • Personalized dating strategy
     • Priority support
     • Ad-free experience
@@ -68,8 +68,8 @@ struct AppStoreMetadata {
 
     Download RizzGPT today and transform your dating life!
 
-    Terms of Service: https://rizzgpt.app/terms
-    Privacy Policy: https://rizzgpt.app/privacy
+    Terms of Service: https://www.rizzgpt.dev/terms
+    Privacy Policy: https://www.rizzgpt.dev/privacy
     """
 
     // Keywords for App Store Search Optimization
@@ -111,9 +111,9 @@ struct AppStoreMetadata {
     """
 
     // Support Information
-    static let supportEmail = "support@rizzgpt.app"
-    static let supportURL = "https://rizzgpt.app/support"
-    static let websiteURL = "https://rizzgpt.app"
+    static let supportEmail = "support@rizzgpt.dev"
+    static let supportURL = "https://www.rizzgpt.dev"
+    static let websiteURL = "https://www.rizzgpt.dev"
 
     // Marketing Copy
     static let taglines = [
@@ -183,9 +183,9 @@ struct AppStoreMetadata {
 
     Target Market: Singles aged 18-45 using dating apps
     Business Model: Freemium with $19.99/month or $199.99/year premium subscription
-    Technology: SwiftUI, CoreData, StoreKit 2, OpenAI GPT-4
+    Technology: SwiftUI, CoreData, StoreKit 2, Advanced AI
 
-    For press inquiries: press@rizzgpt.app
+    For press inquiries: press@rizzgpt.dev
     """
 }
 
@@ -274,7 +274,7 @@ struct LaunchTask {
 
 struct AppConfiguration {
     // Build Settings
-    static let bundleID = "paukuntong.RizzGPT"
+    static let bundleID = "paukuntong.RizzGPT1"
     static let teamID = "FQR3RAH9NH"
     static let minimumIOSVersion = "16.0"
 
@@ -293,14 +293,14 @@ struct AppConfiguration {
     static let enableCrashReporting = true
 
     // In-App Purchase Product IDs
-    static let monthlySubscriptionProductID = "paukuntong.RizzGPT.premium.monthly"
-    static let yearlySubscriptionProductID = "paukuntong.RizzGPT.premium.yearly"
+    static let monthlySubscriptionProductID = "paukuntong.RizzGPT1.premium.monthly"
+    static let yearlySubscriptionProductID = "paukuntong.RizzGPT1.premium.yearly"
 
     // URLs
-    static let termsOfServiceURL = URL(string: "https://rizzgpt.app/terms")!
-    static let privacyPolicyURL = URL(string: "https://rizzgpt.app/privacy")!
-    static let supportURL = URL(string: "https://rizzgpt.app/support")!
-    static let websiteURL = URL(string: "https://rizzgpt.app")!
+    static let termsOfServiceURL = URL(string: "https://www.rizzgpt.dev/terms")!
+    static let privacyPolicyURL = URL(string: "https://www.rizzgpt.dev/privacy")!
+    static let supportURL = URL(string: "https://www.rizzgpt.dev")!
+    static let websiteURL = URL(string: "https://www.rizzgpt.dev")!
 
     // Social Links
     static let twitterURL = URL(string: "https://twitter.com/rizzgpt")
