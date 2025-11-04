@@ -61,26 +61,49 @@ struct PaywallView: View {
                     .padding(.horizontal)
 
                     // Subscription Options
-                    if !store.products.isEmpty {
-                        VStack(spacing: 16) {
-                            Text("Choose Your Plan")
-                                .font(.headline)
-                                .fontWeight(.semibold)
+                    switch store.loadingState {
+                    case .idle, .loading:
+                        VStack(spacing: 12) {
+                            ProgressView()
+                                .scaleEffect(1.2)
+                            Text("Loading subscription plans...")
+                                .font(.subheadline)
+                                .foregroundColor(.secondary)
+                        }
+                        .padding()
 
-                            ForEach(store.products, id: \.id) { product in
-                                SubscriptionCard(
-                                    product: product,
-                                    isSelected: selectedProduct?.id == product.id,
-                                    store: store
-                                ) {
-                                    selectedProduct = product
+                    case .loaded:
+                        if !store.products.isEmpty {
+                            VStack(spacing: 16) {
+                                Text("Choose Your Plan")
+                                    .font(.headline)
+                                    .fontWeight(.semibold)
+
+                                ForEach(store.products, id: \.id) { product in
+                                    SubscriptionCard(
+                                        product: product,
+                                        isSelected: selectedProduct?.id == product.id,
+                                        store: store
+                                    ) {
+                                        selectedProduct = product
+                                    }
+                                }
+                            }
+                            .padding(.horizontal)
+                        } else {
+                            ErrorStateView {
+                                Task {
+                                    await store.loadProducts()
                                 }
                             }
                         }
-                        .padding(.horizontal)
-                    } else {
-                        ProgressView("Loading plans...")
-                            .padding()
+
+                    case .failed(let errorMessage):
+                        ErrorStateView(errorMessage: errorMessage) {
+                            Task {
+                                await store.loadProducts()
+                            }
+                        }
                     }
 
                     // Subscribe Button
@@ -130,20 +153,16 @@ struct PaywallView: View {
 
                     // Terms and Privacy
                     HStack(spacing: 16) {
-                        Button("Terms of Service") {
-                            // Open terms
-                        }
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                        Link("Terms of Service", destination: URL(string: "https://www.rizzgpt.dev/terms")!)
+                            .font(.caption)
+                            .foregroundColor(.secondary)
 
                         Text("•")
                             .foregroundColor(.secondary)
 
-                        Button("Privacy Policy") {
-                            // Open privacy policy
-                        }
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                        Link("Privacy Policy", destination: URL(string: "https://www.rizzgpt.dev/privacy")!)
+                            .font(.caption)
+                            .foregroundColor(.secondary)
                     }
                     .padding(.bottom, 32)
                 }
@@ -337,6 +356,65 @@ struct SubscriptionCard: View {
             .shadow(color: isSelected ? .orange.opacity(0.2) : .clear, radius: 10, x: 0, y: 5)
         }
         .buttonStyle(.plain)
+    }
+}
+
+// MARK: - Error State View
+struct ErrorStateView: View {
+    var errorMessage: String = "Unable to load subscription plans"
+    var retryAction: () -> Void
+
+    var body: some View {
+        VStack(spacing: 20) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 50))
+                .foregroundColor(.orange)
+
+            VStack(spacing: 8) {
+                Text("Oops!")
+                    .font(.title2)
+                    .fontWeight(.bold)
+
+                Text(errorMessage)
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal)
+
+                Text("Please check:")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .padding(.top, 8)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("• You're signed into App Store")
+                    Text("• Network connection is working")
+                    Text("• Try again in a moment")
+                }
+                .font(.caption)
+                .foregroundColor(.secondary)
+            }
+
+            Button(action: retryAction) {
+                HStack {
+                    Image(systemName: "arrow.clockwise")
+                    Text("Try Again")
+                }
+                .font(.headline)
+                .foregroundColor(.white)
+                .padding(.horizontal, 32)
+                .padding(.vertical, 12)
+                .background(
+                    LinearGradient(
+                        colors: [.yellow, .orange],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                )
+                .cornerRadius(12)
+            }
+        }
+        .padding()
     }
 }
 

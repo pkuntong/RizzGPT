@@ -16,6 +16,14 @@ class StoreManager: ObservableObject {
     @Published private(set) var products: [Product] = []
     @Published private(set) var purchasedProducts: Set<String> = []
     @Published var isPremium: Bool = false
+    @Published var loadingState: LoadingState = .idle
+
+    enum LoadingState {
+        case idle
+        case loading
+        case loaded
+        case failed(String)
+    }
 
     // Product IDs - these should match your App Store Connect configuration
     private let monthlySubscriptionID = "paukuntong.RizzGPT1.premium.monthly"
@@ -38,12 +46,53 @@ class StoreManager: ObservableObject {
     // MARK: - Load Products
 
     func loadProducts() async {
+        loadingState = .loading
+
         do {
             let productIDs = [monthlySubscriptionID, yearlySubscriptionID]
-            products = try await Product.products(for: productIDs)
-            print("Loaded \(products.count) products")
+
+            // Add timeout to prevent infinite loading
+            let timeoutTask = Task {
+                try await Task.sleep(nanoseconds: 10_000_000_000) // 10 seconds
+                throw StoreError.timeout
+            }
+
+            let productsTask = Task {
+                try await Product.products(for: productIDs)
+            }
+
+            // Race between timeout and actual loading
+            products = try await withTaskCancellationHandler {
+                try await productsTask.value
+            } onCancel: {
+                productsTask.cancel()
+            }
+
+            timeoutTask.cancel()
+
+            if products.isEmpty {
+                loadingState = .failed("No products found. Please check App Store Connect configuration.")
+                print("❌ No products returned. Check:")
+                print("   1. Paid Apps Agreement is signed")
+                print("   2. Product IDs match App Store Connect:")
+                print("      - \(monthlySubscriptionID)")
+                print("      - \(yearlySubscriptionID)")
+            } else {
+                loadingState = .loaded
+                print("✅ Loaded \(products.count) products")
+                for product in products {
+                    print("   - \(product.id): \(product.displayName) - \(product.displayPrice)")
+                }
+            }
+        } catch is CancellationError {
+            loadingState = .failed("Loading timed out. Please check your network connection and try again.")
+            print("❌ Product loading timed out")
+        } catch let error as StoreError {
+            loadingState = .failed(error.localizedDescription)
+            print("❌ Store error: \(error)")
         } catch {
-            print("Failed to load products: \(error)")
+            loadingState = .failed(error.localizedDescription)
+            print("❌ Failed to load products: \(error)")
         }
     }
 
@@ -169,6 +218,7 @@ enum StoreError: LocalizedError {
     case verificationFailed
     case purchaseFailed
     case productNotFound
+    case timeout
 
     var errorDescription: String? {
         switch self {
@@ -178,6 +228,8 @@ enum StoreError: LocalizedError {
             return "Purchase failed"
         case .productNotFound:
             return "Product not found"
+        case .timeout:
+            return "Request timed out"
         }
     }
 }
