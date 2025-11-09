@@ -10,10 +10,11 @@ import Foundation
 class APIService {
     static let shared = APIService()
 
-    private let baseURL = "https://api.openai.com/v1"
+    // Using Groq API - FREE and FAST!
+    private let baseURL = "https://api.groq.com/openai/v1"
     private var apiKey: String {
-        // In production, store API key securely in Keychain or environment variable
-        return ProcessInfo.processInfo.environment["OPENAI_API_KEY"] ?? ""
+        // Groq API key - FREE tier with generous limits
+        return "REMOVED_GROQ_API_KEY"
     }
 
     private init() {}
@@ -23,7 +24,7 @@ class APIService {
     func analyzeProfile(bio: String, photoCount: Int) async throws -> ProfileAnalysisResult {
         // Check if API key is available
         guard !apiKey.isEmpty else {
-            print("⚠️ OpenAI API key not set, using mock data")
+            print("⚠️ Groq API key not set, using mock data")
             return ProfileAnalysisResult.mockResult()
         }
 
@@ -42,12 +43,12 @@ class APIService {
         """
 
         do {
-            let completion = try await callOpenAI(prompt: prompt, temperature: 0.7)
+            let completion = try await callGroqAPI(prompt: prompt, temperature: 0.7)
             // Parse response and create ProfileAnalysisResult
             // For now, return mock data
             return ProfileAnalysisResult.mockResult()
         } catch {
-            print("⚠️ OpenAI API call failed: \(error), using mock data")
+            print("⚠️ Groq API call failed: \(error), using mock data")
             return ProfileAnalysisResult.mockResult()
         }
     }
@@ -61,7 +62,7 @@ class APIService {
     ) async throws -> [ConversationOpener] {
         // Check if API key is available
         guard !apiKey.isEmpty else {
-            print("⚠️ OpenAI API key not set, using mock data")
+            print("⚠️ Groq API key not set, using mock data")
             return ConversationOpener.mockStarters()
         }
 
@@ -82,12 +83,12 @@ class APIService {
         """
 
         do {
-            let completion = try await callOpenAI(prompt: prompt, temperature: 0.9)
+            let completion = try await callGroqAPI(prompt: prompt, temperature: 0.9)
             // Parse response and create ConversationOpeners
             // For now, return mock data
             return ConversationOpener.mockStarters()
         } catch {
-            print("⚠️ OpenAI API call failed: \(error), using mock data")
+            print("⚠️ Groq API call failed: \(error), using mock data")
             return ConversationOpener.mockStarters()
         }
     }
@@ -115,7 +116,7 @@ class APIService {
         Format as JSON array with: text, tone, successProbability (0-1), context
         """
 
-        let completion = try await callOpenAI(prompt: prompt, temperature: 0.8)
+        let completion = try await callGroqAPI(prompt: prompt, temperature: 0.8)
 
         // Parse response and create ResponseSuggestions
         // For now, return mock data
@@ -144,7 +145,7 @@ class APIService {
         Format as JSON with keys: actionItems (array), weeklyGoals (array), successRate (0-1)
         """
 
-        let completion = try await callOpenAI(prompt: prompt, temperature: 0.7)
+        let completion = try await callGroqAPI(prompt: prompt, temperature: 0.7)
 
         // Parse response and create DatingStrategy
         // For now, return mock data
@@ -166,16 +167,16 @@ class APIService {
         Format as JSON with keys: title, content, category
         """
 
-        let completion = try await callOpenAI(prompt: prompt, temperature: 0.8)
+        let completion = try await callGroqAPI(prompt: prompt, temperature: 0.8)
 
         // Parse response and create DatingTip
         // For now, return mock data
         return DatingTip.getDailyTip(for: DatingStrategy.generateStrategy(from: []))
     }
 
-    // MARK: - Core OpenAI API Call
+    // MARK: - Core Groq API Call
 
-    private func callOpenAI(prompt: String, temperature: Double = 0.7) async throws -> String {
+    private func callGroqAPI(prompt: String, temperature: Double = 0.7) async throws -> String {
         guard !apiKey.isEmpty else {
             throw APIError.missingAPIKey
         }
@@ -187,7 +188,7 @@ class APIService {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
         let requestBody: [String: Any] = [
-            "model": "gpt-4",
+            "model": "llama-3.3-70b-versatile", // Groq's best free model - FAST & FREE!
             "messages": [
                 ["role": "system", "content": "You are a dating coach AI that provides helpful, respectful, and actionable advice for improving dating profiles and conversations."],
                 ["role": "user", "content": prompt]
