@@ -201,6 +201,12 @@ struct EnhancedChatAssistantView: View {
                     }
                 }
             }
+            .onTapGesture {
+                // Dismiss keyboard when tapping outside
+                #if canImport(UIKit)
+                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                #endif
+            }
             .background(
                 LinearGradient(
                     colors: [Color.pink.opacity(0.05), Color.purple.opacity(0.05)],

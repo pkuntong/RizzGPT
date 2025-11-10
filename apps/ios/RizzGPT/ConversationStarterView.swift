@@ -18,6 +18,8 @@ struct ConversationStarterView: View {
     @State private var isGenerating = false
     @State private var generatedOpeners: [ConversationOpener] = []
     @State private var favoriteOpeners: [ConversationOpener] = []
+    @State private var showLimitAlert = false
+    @State private var showPaywall = false
 
     var body: some View {
         NavigationView {
@@ -110,6 +112,7 @@ struct ConversationStarterView: View {
                 }
                 .padding()
             }
+            .background(limitAlert)
             .navigationTitle("Starters")
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
@@ -120,6 +123,12 @@ struct ConversationStarterView: View {
                         #endif
                     }
                 }
+            }
+            .onTapGesture {
+                // Dismiss keyboard when tapping outside
+                #if canImport(UIKit)
+                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                #endif
             }
             .background(
                 LinearGradient(
@@ -141,6 +150,7 @@ struct ConversationStarterView: View {
             guard await authService.canMakeAIRequest() else {
                 await MainActor.run {
                     isGenerating = false
+                    showLimitAlert = true
                 }
                 return
             }
@@ -173,6 +183,24 @@ struct ConversationStarterView: View {
                 }
             }
         }
+    }
+}
+
+// MARK: - Limit Alert Extension
+extension ConversationStarterView {
+    var limitAlert: some View {
+        EmptyView()
+            .alert("Daily Limit Reached", isPresented: $showLimitAlert) {
+                Button("Upgrade to Premium") {
+                    showPaywall = true
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("You've used all 3 free requests today. Upgrade to Premium for unlimited AI-powered conversation starters!")
+            }
+            .sheet(isPresented: $showPaywall) {
+                PaywallView()
+            }
     }
 }
 

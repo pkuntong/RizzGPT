@@ -120,6 +120,22 @@ struct EnhancedProfileOptimizerView: View {
                 .padding()
             }
             .navigationTitle("Profile")
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") {
+                        #if canImport(UIKit)
+                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                        #endif
+                    }
+                }
+            }
+            .onTapGesture {
+                // Dismiss keyboard when tapping outside text fields
+                #if canImport(UIKit)
+                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                #endif
+            }
             .background(
                 LinearGradient(
                     colors: [Color.purple.opacity(0.05), Color.pink.opacity(0.05)],
@@ -132,6 +148,7 @@ struct EnhancedProfileOptimizerView: View {
                 loadExistingProfile()
             }
         }
+        .navigationViewStyle(.stack)
     }
 
     private func loadExistingProfile() {
