@@ -38,6 +38,7 @@ struct DatingStrategyView: View {
                 AssessmentView(isPresented: $showAssessment, hasCompleted: $hasCompletedAssessment)
             }
         }
+        .navigationViewStyle(.stack)  // Force stack style for iPad (prevents split-view)
     }
 }
 
@@ -359,6 +360,7 @@ struct OverviewTabContent: View {
     let experienceLevel: String
     let challenge: String
     let goal: String
+    @State private var selectedTab: Int = 3 // For navigation to tabs
 
     var body: some View {
         VStack(spacing: 20) {
@@ -426,26 +428,73 @@ struct OverviewTabContent: View {
                     .font(.headline)
                     .fontWeight(.semibold)
 
-                QuickActionCard(
-                    icon: "message.fill",
-                    title: "Get Conversation Starter",
-                    description: "Generate personalized openers",
-                    color: .pink
-                )
+                Button(action: {
+                    // Navigate to Conversation Starters tab (index 3)
+                    if let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
+                       let window = windowScene.windows.first,
+                       let tabBarController = window.rootViewController as? UITabBarController {
+                        tabBarController.selectedIndex = 3
+                    }
+                }) {
+                    QuickActionCard(
+                        icon: "message.fill",
+                        title: "Get Conversation Starter",
+                        description: "Generate personalized openers",
+                        color: .pink
+                    )
+                }
+                .buttonStyle(PlainButtonStyle())
 
-                QuickActionCard(
-                    icon: "person.circle.fill",
-                    title: "Optimize Profile",
-                    description: "Get AI-powered feedback",
-                    color: .purple
-                )
+                Button(action: {
+                    // Navigate to Profile tab (index 1)
+                    if let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
+                       let window = windowScene.windows.first,
+                       let tabBarController = window.rootViewController as? UITabBarController {
+                        tabBarController.selectedIndex = 1
+                    }
+                }) {
+                    QuickActionCard(
+                        icon: "person.circle.fill",
+                        title: "Optimize Profile",
+                        description: "Get AI-powered feedback",
+                        color: .purple
+                    )
+                }
+                .buttonStyle(PlainButtonStyle())
 
-                QuickActionCard(
-                    icon: "lightbulb.fill",
-                    title: "Daily Tip",
-                    description: "Learn something new",
-                    color: .orange
-                )
+                Button(action: {
+                    // Show a daily tip alert (simple implementation)
+                    let tips = [
+                        "First impressions matter! Use natural lighting in your photos.",
+                        "Ask open-ended questions to keep conversations flowing.",
+                        "Show genuine interest by referencing their profile.",
+                        "Be yourself - authenticity is more attractive than perfection."
+                    ]
+                    if let randomTip = tips.randomElement() {
+                        DispatchQueue.main.async {
+                            let alert = UIAlertController(
+                                title: "💡 Daily Tip",
+                                message: randomTip,
+                                preferredStyle: .alert
+                            )
+                            alert.addAction(UIAlertAction(title: "Got it!", style: .default))
+
+                            if let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
+                               let window = windowScene.windows.first,
+                               let rootVC = window.rootViewController {
+                                rootVC.present(alert, animated: true)
+                            }
+                        }
+                    }
+                }) {
+                    QuickActionCard(
+                        icon: "lightbulb.fill",
+                        title: "Daily Tip",
+                        description: "Learn something new",
+                        color: .orange
+                    )
+                }
+                .buttonStyle(PlainButtonStyle())
             }
         }
     }
