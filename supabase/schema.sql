@@ -320,6 +320,38 @@ CREATE TRIGGER update_strategies_updated_at BEFORE UPDATE ON public.dating_strat
     FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 
 -- ============================================================================
+-- TRIGGER FOR COMPLETE ACCOUNT DELETION
+-- ============================================================================
+
+-- Grant permission for trigger function to delete from auth.users
+GRANT DELETE ON auth.users TO postgres;
+
+-- Function to delete auth.user when public.users row is deleted
+CREATE OR REPLACE FUNCTION delete_auth_user()
+RETURNS TRIGGER
+SECURITY DEFINER
+SET search_path = public
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    -- Delete the corresponding auth.users record
+    -- This requires SECURITY DEFINER to bypass RLS on auth.users
+    DELETE FROM auth.users WHERE id = OLD.id;
+
+    RETURN OLD;
+END;
+$$;
+
+-- Drop existing trigger if it exists
+DROP TRIGGER IF EXISTS delete_auth_user_trigger ON public.users;
+
+-- Create trigger to fire AFTER a user is deleted from public.users
+CREATE TRIGGER delete_auth_user_trigger
+    AFTER DELETE ON public.users
+    FOR EACH ROW
+    EXECUTE FUNCTION delete_auth_user();
+
+-- ============================================================================
 -- FUNCTION: Generate unique referral code
 -- ============================================================================
 CREATE OR REPLACE FUNCTION generate_referral_code()

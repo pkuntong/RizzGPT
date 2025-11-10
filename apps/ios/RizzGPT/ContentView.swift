@@ -111,6 +111,7 @@ struct MainTabView: View {
                 }
                 .tag(4)
         }
+        .navigationViewStyle(.stack)  // Force stack style for all tabs on iPad
         .tint(Color.purple)
         .onAppear {
             setupTabBarAppearance()

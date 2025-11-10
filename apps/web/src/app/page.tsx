@@ -214,7 +214,7 @@ export default function Home() {
               <a href="/terms" className="text-gray-400 hover:text-white transition-colors">
                 Terms of Service
               </a>
-              <a href="mailto:support@rizzgpt.app" className="text-gray-400 hover:text-white transition-colors">
+              <a href="mailto:support@rizzgpt.dev" className="text-gray-400 hover:text-white transition-colors">
                 Support
               </a>
             </div>
