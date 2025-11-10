@@ -27,9 +27,19 @@ CREATE POLICY "Users can view own profile"
     ON public.users FOR SELECT
     USING (auth.uid() = id);
 
+-- Users can insert their own profile (during sign up)
+CREATE POLICY "Users can insert own profile"
+    ON public.users FOR INSERT
+    WITH CHECK (auth.uid() = id);
+
 -- Users can update their own profile
 CREATE POLICY "Users can update own profile"
     ON public.users FOR UPDATE
+    USING (auth.uid() = id);
+
+-- Users can delete their own account
+CREATE POLICY "Users can delete own account"
+    ON public.users FOR DELETE
     USING (auth.uid() = id);
 
 -- Allow public to view user by referral code (for referral system)

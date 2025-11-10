@@ -63,7 +63,9 @@ You should see:
 - success_metrics
 - users
 
-### Step 4: Enable Email Authentication
+### Step 4: Enable Authentication Providers
+
+#### Email Authentication (Required)
 
 1. Go to **Authentication** → **Providers**
 2. Enable **Email** provider
@@ -71,7 +73,25 @@ You should see:
    - ✅ Enable email confirmations (recommended)
    - ✅ Enable email change confirmations
    - ✅ Secure email change
-4. Optionally enable **Apple** and **Google** for social login
+4. Click **Save**
+
+#### Apple Sign In (Recommended)
+
+**⚠️ IMPORTANT:** Apple Sign In is currently disabled in your project. You must enable it:
+
+1. In **Authentication** → **Providers**
+2. Find **Apple** in the list
+3. Click the **toggle switch** to enable it
+4. Click **Save**
+
+**That's it!** The default configuration works for iOS apps.
+
+**Note:** For production, you may want to configure custom Apple credentials in Apple Developer Console, but it's not required for basic functionality.
+
+#### Google Sign In (Optional)
+
+1. Enable **Google** provider if you want Google Sign In
+2. You'll need to configure OAuth credentials
 
 ### Step 5: Configure Email Templates
 

@@ -226,10 +226,10 @@ Copyright © 2025 RizzGPT. All rights reserved.
 
 ## 🤝 Support
 
-- Email: support@rizzgpt.app
-- Website: https://rizzgpt.app
-- Terms: https://rizzgpt.app/terms
-- Privacy: https://rizzgpt.app/privacy
+- Email: support@rizzgpt.dev
+- Website: https://www.rizzgpt.dev
+- Terms: https://www.rizzgpt.dev/terms
+- Privacy: https://www.rizzgpt.dev/privacy
 
 ---
 

@@ -77,7 +77,7 @@ export default function PrivacyPolicy() {
             <li><strong>Data Portability:</strong> Export your data in a structured format</li>
           </ul>
           <p className="text-gray-700 mb-6">
-            To exercise these rights, contact us at <a href="mailto:support@rizzgpt.app" className="text-purple-600 hover:text-purple-700">support@rizzgpt.app</a>
+            To exercise these rights, contact us at <a href="mailto:support@rizzgpt.dev" className="text-purple-600 hover:text-purple-700">support@rizzgpt.dev</a>
           </p>
 
           <h2 className="text-2xl font-bold text-gray-900 mt-8 mb-4">Children's Privacy</h2>
@@ -98,8 +98,8 @@ export default function PrivacyPolicy() {
             If you have questions about this Privacy Policy or our data practices, please contact us:
           </p>
           <ul className="list-none text-gray-700 mb-6 space-y-2">
-            <li><strong>Email:</strong> <a href="mailto:support@rizzgpt.app" className="text-purple-600 hover:text-purple-700">support@rizzgpt.app</a></li>
-            <li><strong>Website:</strong> <a href="https://rizzgpt.app" className="text-purple-600 hover:text-purple-700">https://rizzgpt.app</a></li>
+            <li><strong>Email:</strong> <a href="mailto:support@rizzgpt.dev" className="text-purple-600 hover:text-purple-700">support@rizzgpt.dev</a></li>
+            <li><strong>Website:</strong> <a href="https://www.rizzgpt.dev" className="text-purple-600 hover:text-purple-700">https://www.rizzgpt.dev</a></li>
           </ul>
         </div>
 

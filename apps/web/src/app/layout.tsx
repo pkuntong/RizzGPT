@@ -17,10 +17,15 @@ export const metadata: Metadata = {
   description: "Master the art of modern dating with AI-powered conversation starters, profile optimization, and personalized coaching. Transform your matches into meaningful connections.",
   keywords: ["dating", "AI", "dating coach", "conversation starters", "dating app", "profile optimization", "dating tips"],
   authors: [{ name: "RizzGPT Team" }],
+  icons: {
+    icon: '/favicon.ico',
+    apple: '/app-icon.png',
+  },
   openGraph: {
     title: "RizzGPT - Your AI Dating Coach",
     description: "AI-powered dating coach app for iOS",
     type: "website",
+    images: ['/app-icon.png'],
   },
 };
 
