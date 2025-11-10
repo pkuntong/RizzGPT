@@ -14,10 +14,51 @@ enum SupabaseConfig {
     static let anonKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNiaGpicWJkdHl5eWJpcXNveGNyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjAzNTU1NzYsImV4cCI6MjA3NTkzMTU3Nn0.9mZKtBtY_89QmFyekEjjjCPkgVjFrwXFQ28RWphm3vI"
 
     /// Shared Supabase client instance
-    static let client = SupabaseClient(
-        supabaseURL: url,
-        supabaseKey: anonKey
-    )
+    static let client: SupabaseClient = {
+        // Create custom JSONDecoder with flexible date decoding
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let container = try decoder.singleValueContainer()
+            let dateString = try container.decode(String.self)
+
+            // Try ISO8601 with fractional seconds first (Postgres format)
+            let isoFormatter = ISO8601DateFormatter()
+            isoFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            if let date = isoFormatter.date(from: dateString) {
+                return date
+            }
+
+            // Try ISO8601 without fractional seconds
+            isoFormatter.formatOptions = [.withInternetDateTime]
+            if let date = isoFormatter.date(from: dateString) {
+                return date
+            }
+
+            // Try date-only format (YYYY-MM-DD)
+            let dateFormatter = DateFormatter()
+            dateFormatter.dateFormat = "yyyy-MM-dd"
+            if let date = dateFormatter.date(from: dateString) {
+                return date
+            }
+
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: "Cannot decode date string: \(dateString)")
+        }
+
+        // Create custom JSONEncoder with consistent date encoding
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+
+        return SupabaseClient(
+            supabaseURL: url,
+            supabaseKey: anonKey,
+            options: SupabaseClientOptions(
+                db: SupabaseClientOptions.DatabaseOptions(
+                    encoder: encoder,
+                    decoder: decoder
+                )
+            )
+        )
+    }()
 }
 
 /// Supabase database models
