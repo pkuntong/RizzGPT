@@ -11,6 +11,7 @@ import UIKit
 #endif
 
 struct ConversationStarterView: View {
+    @EnvironmentObject var authService: AuthService
     @State private var matchName = ""
     @State private var interests = ""
     @State private var attentionGrabber: AttentionGrabber = .photo
@@ -110,6 +111,16 @@ struct ConversationStarterView: View {
                 .padding()
             }
             .navigationTitle("Starters")
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") {
+                        #if canImport(UIKit)
+                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                        #endif
+                    }
+                }
+            }
             .background(
                 LinearGradient(
                     colors: [Color.pink.opacity(0.05), Color.purple.opacity(0.05)],
@@ -119,15 +130,33 @@ struct ConversationStarterView: View {
                 .ignoresSafeArea()
             )
         }
+        .navigationViewStyle(.stack)  // Force stack style for iPad (prevents split-view)
     }
 
     private func generateOpeners() {
         isGenerating = true
 
-        // Simulate API call
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+        Task {
+            // Check if user can make request
+            guard await authService.canMakeAIRequest() else {
+                await MainActor.run {
+                    isGenerating = false
+                }
+                return
+            }
+
+            // Track the AI request
+            do {
+                try await authService.trackAIRequest()
+            } catch {
+                print("⚠️ Failed to track AI request: \(error)")
+            }
+
+            // Simulate API call (TODO: Replace with actual Groq API call)
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+
             let templates = OpenerGenerator.getTemplates(for: attentionGrabber, interests: interests)
-            generatedOpeners = templates.map { template in
+            let openers = templates.map { template in
                 ConversationOpener(
                     text: template.text.replacingOccurrences(of: "{name}", with: matchName)
                         .replacingOccurrences(of: "{interest}", with: interests.isEmpty ? "that" : interests),
@@ -137,8 +166,11 @@ struct ConversationStarterView: View {
                 )
             }
 
-            withAnimation(.spring(response: 0.6, dampingFraction: 0.8)) {
-                isGenerating = false
+            await MainActor.run {
+                withAnimation(.spring(response: 0.6, dampingFraction: 0.8)) {
+                    generatedOpeners = openers
+                    isGenerating = false
+                }
             }
         }
     }

@@ -737,6 +737,60 @@ class AuthService: ObservableObject {
         return user.dailyAiRequests < 3
     }
 
+    func trackAIRequest() async throws {
+        guard let user = currentUser else { return }
+
+        // Premium users don't need tracking
+        if checkSubscriptionStatus() || isTrialActive() {
+            return
+        }
+
+        let today = Calendar.current.startOfDay(for: Date())
+        let lastRequestDate = user.lastRequestDate ?? Date.distantPast
+
+        var newDailyCount = user.dailyAiRequests
+        var newTotalCount = user.totalAiRequests + 1
+
+        // Reset counter if it's a new day
+        if !Calendar.current.isDate(lastRequestDate, inSameDayAs: today) {
+            newDailyCount = 1
+        } else {
+            newDailyCount += 1
+        }
+
+        // Create Encodable update struct
+        struct RequestUpdate: Encodable {
+            let dailyAiRequests: Int
+            let totalAiRequests: Int
+            let lastRequestDate: String
+
+            enum CodingKeys: String, CodingKey {
+                case dailyAiRequests = "daily_ai_requests"
+                case totalAiRequests = "total_ai_requests"
+                case lastRequestDate = "last_request_date"
+            }
+        }
+
+        let updateData = RequestUpdate(
+            dailyAiRequests: newDailyCount,
+            totalAiRequests: newTotalCount,
+            lastRequestDate: ISO8601DateFormatter().string(from: Date())
+        )
+
+        try await client.database
+            .from("users")
+            .update(updateData)
+            .eq("id", value: user.id.uuidString)
+            .execute()
+
+        // Update local user object
+        var updatedUser = user
+        updatedUser.dailyAiRequests = newDailyCount
+        updatedUser.totalAiRequests = newTotalCount
+        updatedUser.lastRequestDate = Date()
+        self.currentUser = updatedUser
+    }
+
     // MARK: - Helpers
 
     private func generateReferralCode() -> String {
