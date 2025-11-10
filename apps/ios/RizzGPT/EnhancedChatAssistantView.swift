@@ -11,6 +11,7 @@ import UIKit
 #endif
 
 struct EnhancedChatAssistantView: View {
+    @EnvironmentObject var authService: AuthService
     @State private var conversationText = ""
     @State private var context: ChatContext = .firstMessage
     @State private var selectedTone: ChatTone = .sincere
@@ -190,6 +191,16 @@ struct EnhancedChatAssistantView: View {
                 .padding(.vertical)
             }
             .navigationTitle("Chat")
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") {
+                        #if canImport(UIKit)
+                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                        #endif
+                    }
+                }
+            }
             .background(
                 LinearGradient(
                     colors: [Color.pink.opacity(0.05), Color.purple.opacity(0.05)],
@@ -199,16 +210,34 @@ struct EnhancedChatAssistantView: View {
                 .ignoresSafeArea()
             )
         }
+        .navigationViewStyle(.stack)  // Force stack style for iPad (prevents split-view)
     }
 
     private func generateResponses() {
         isAnalyzing = true
         showResults = false
 
-        // Simulate AI analysis
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+        Task {
+            // Check if user can make request
+            guard await authService.canMakeAIRequest() else {
+                await MainActor.run {
+                    isAnalyzing = false
+                }
+                return
+            }
+
+            // Track the AI request
+            do {
+                try await authService.trackAIRequest()
+            } catch {
+                print("⚠️ Failed to track AI request: \(error)")
+            }
+
+            // Simulate AI analysis (TODO: Replace with actual Groq API call)
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+
             let templates = ResponseGenerator.getTemplates(for: context, tone: selectedTone)
-            generatedResponses = templates.map { template in
+            let responses = templates.map { template in
                 ResponseSuggestion(
                     text: template.text,
                     tone: template.tone,
@@ -218,11 +247,15 @@ struct EnhancedChatAssistantView: View {
             }
 
             // Generate insights
-            analysisInsights = ResponseGenerator.generateInsights(for: context, tone: selectedTone)
+            let insights = ResponseGenerator.generateInsights(for: context, tone: selectedTone)
 
-            withAnimation(.spring(response: 0.6, dampingFraction: 0.8)) {
-                isAnalyzing = false
-                showResults = true
+            await MainActor.run {
+                withAnimation(.spring(response: 0.6, dampingFraction: 0.8)) {
+                    generatedResponses = responses
+                    analysisInsights = insights
+                    isAnalyzing = false
+                    showResults = true
+                }
             }
         }
     }
