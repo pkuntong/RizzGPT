@@ -298,6 +298,8 @@ class AuthService: ObservableObject {
         }
 
         do {
+            print("🔐 DEBUG: Starting sign up for email: \(email)")
+
             let response = try await client.auth.signUp(
                 email: email,
                 password: password,
@@ -306,29 +308,51 @@ class AuthService: ObservableObject {
                 ]
             )
 
+            print("✅ DEBUG: Auth sign up successful, user ID: \(response.user.id)")
+
             // Check if we got a session (email confirmation disabled)
             if let session = response.session {
                 // Email confirmation is disabled - we got a session immediately
+                print("✅ DEBUG: Got session immediately (email confirmation disabled)")
                 self.session = session
 
                 // Create user record in database
+                print("📝 DEBUG: Creating user record in database...")
                 try await createUserRecord(from: session.user, fullName: fullName)
+                print("✅ DEBUG: User record created successfully")
 
                 // Fetch the created user
+                print("📥 DEBUG: Fetching user data...")
                 if let user = try await fetchUserData(userId: session.user.id) {
                     self.currentUser = user
                     authState = .authenticated
+                    print("✅ DEBUG: Sign up complete! User authenticated: \(user.email)")
+                } else {
+                    print("❌ DEBUG: Failed to fetch user data after creation")
+                    throw SupabaseError.serverError("Failed to fetch user data after sign up")
                 }
             } else {
                 // Email confirmation is enabled - user needs to confirm email
-                print("ℹ️ Sign up successful, but email confirmation required for: \(email)")
-                
+                print("ℹ️ DEBUG: Email confirmation required for: \(email)")
+                print("⚠️  NOTE: Check your Supabase Dashboard → Authentication → Providers → Email")
+                print("⚠️  Disable 'Email confirmations' for easier testing")
+
                 // Show a helpful message
                 throw SupabaseError.serverError("Please check your email to confirm your account before signing in.")
             }
 
         } catch {
-            print("Sign-Up error: \(error)")
+            print("❌ DEBUG: Sign-Up error: \(error)")
+            print("❌ DEBUG: Error type: \(type(of: error))")
+            print("❌ DEBUG: Error description: \(error.localizedDescription)")
+
+            // Provide more specific error messages
+            if let urlError = error as? URLError {
+                print("❌ DEBUG: Network error - code: \(urlError.code.rawValue)")
+                authState = .error(SupabaseError.networkError(urlError))
+                throw SupabaseError.networkError(urlError)
+            }
+
             authState = .error(SupabaseError.serverError(error.localizedDescription))
             throw error
         }
@@ -377,18 +401,23 @@ class AuthService: ObservableObject {
         }
 
         do {
+            print("🔐 DEBUG: Starting sign in for email: \(email)")
+
             let session = try await client.auth.signIn(
                 email: email,
                 password: password
             )
 
+            print("✅ DEBUG: Auth sign in successful, user ID: \(session.user.id)")
             self.session = session
 
             // Fetch user data - create record if it doesn't exist
             do {
+                print("📥 DEBUG: Fetching user data from database...")
                 if let user = try await fetchUserData(userId: session.user.id) {
                     self.currentUser = user
                     authState = .authenticated
+                    print("✅ DEBUG: Sign in complete! User authenticated: \(user.email)")
 
                     // Update last seen
                     await updateLastSeen()
@@ -400,13 +429,16 @@ class AuthService: ObservableObject {
                 }
             } catch {
                 // User exists in auth but not in users table - create record
-                print("⚠️ User record not found, creating...")
+                print("⚠️ DEBUG: User record not found in database, creating...")
+                print("ℹ️ DEBUG: This can happen if user was created in auth.users but not in public.users")
                 try await createUserRecord(from: session.user, fullName: nil)
 
                 // Fetch the newly created user
+                print("📥 DEBUG: Fetching newly created user data...")
                 if let user = try await fetchUserData(userId: session.user.id) {
                     self.currentUser = user
                     authState = .authenticated
+                    print("✅ DEBUG: Sign in complete with new user record! User: \(user.email)")
 
                     // Update last seen
                     await updateLastSeen()
@@ -419,11 +451,23 @@ class AuthService: ObservableObject {
             }
 
         } catch let error as SupabaseError {
+            print("❌ DEBUG: Sign-In error (SupabaseError): \(error.localizedDescription)")
             self.error = error
             authState = .error(error)
             throw error
         } catch {
-            print("Sign-In error: \(error)")
+            print("❌ DEBUG: Sign-In error: \(error)")
+            print("❌ DEBUG: Error type: \(type(of: error))")
+            print("❌ DEBUG: Error description: \(error.localizedDescription)")
+
+            // Provide more helpful error message
+            if let urlError = error as? URLError {
+                print("❌ DEBUG: Network error - code: \(urlError.code.rawValue)")
+                self.error = SupabaseError.networkError(urlError)
+                authState = .error(SupabaseError.networkError(urlError))
+                throw SupabaseError.networkError(urlError)
+            }
+
             self.error = SupabaseError.serverError(error.localizedDescription)
             authState = .error(SupabaseError.serverError(error.localizedDescription))
             throw error
@@ -629,6 +673,10 @@ class AuthService: ObservableObject {
     }
 
     private func createUserRecord(from authUser: User, fullName: String? = nil) async throws {
+        print("📝 DEBUG: Creating user record for ID: \(authUser.id)")
+        print("📝 DEBUG: Email: \(authUser.email ?? "no email")")
+        print("📝 DEBUG: Full name: \(fullName ?? "not provided")")
+
         let referralCode = generateReferralCode()
 
         let newUser = UserInsert(
@@ -647,12 +695,22 @@ class AuthService: ObservableObject {
             referralCount: 0
         )
 
-        try await client
-            .from("users")
-            .insert(newUser)
-            .execute()
+        print("📝 DEBUG: Attempting to insert into users table...")
+        do {
+            try await client
+                .from("users")
+                .insert(newUser)
+                .execute()
+            print("✅ DEBUG: User record inserted successfully")
+        } catch {
+            print("❌ DEBUG: Failed to insert user record")
+            print("❌ DEBUG: Error: \(error)")
+            print("❌ DEBUG: This might be due to RLS policies - check Supabase Dashboard")
+            throw error
+        }
 
         // Also create empty profile
+        print("📝 DEBUG: Creating profile record...")
         let profile = ProfileInsert(
             userId: authUser.id.uuidString,
             photoCount: 0,
@@ -660,10 +718,18 @@ class AuthService: ObservableObject {
             optimizationCount: 0
         )
 
-        try await client
-            .from("profiles")
-            .insert(profile)
-            .execute()
+        do {
+            try await client
+                .from("profiles")
+                .insert(profile)
+                .execute()
+            print("✅ DEBUG: Profile record inserted successfully")
+        } catch {
+            print("❌ DEBUG: Failed to insert profile record")
+            print("❌ DEBUG: Error: \(error)")
+            print("❌ DEBUG: This might be due to RLS policies - check Supabase Dashboard")
+            throw error
+        }
     }
 
     func updateUserProfile(updates: [String: Any]) async throws {
