@@ -20,6 +20,8 @@ struct EnhancedChatAssistantView: View {
     @State private var showResults = false
     @State private var conversationHistory: [String] = []
     @State private var analysisInsights: String = ""
+    @State private var showLimitAlert = false
+    @State private var showPaywall = false
 
     var body: some View {
         NavigationView {
@@ -215,6 +217,17 @@ struct EnhancedChatAssistantView: View {
                 )
                 .ignoresSafeArea()
             )
+            .alert("Daily Limit Reached", isPresented: $showLimitAlert) {
+                Button("Upgrade to Premium") {
+                    showPaywall = true
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("You've used all 3 free requests today. Upgrade to Premium for unlimited AI-powered chat responses!")
+            }
+            .sheet(isPresented: $showPaywall) {
+                PaywallView()
+            }
         }
         .navigationViewStyle(.stack)  // Force stack style for iPad (prevents split-view)
     }
@@ -228,6 +241,7 @@ struct EnhancedChatAssistantView: View {
             guard await authService.canMakeAIRequest() else {
                 await MainActor.run {
                     isAnalyzing = false
+                    showLimitAlert = true
                 }
                 return
             }

@@ -13,6 +13,10 @@ struct SettingsView: View {
     @State private var showDeleteError = false
     @State private var deleteErrorMessage = ""
     @State private var isDeleting = false
+    @State private var biometricsEnabled = false
+    @State private var canUseBiometrics = false
+    @State private var showBiometricError = false
+    @State private var biometricErrorMessage = ""
 
     var body: some View {
         List {
@@ -38,6 +42,38 @@ struct SettingsView: View {
                     HStack {
                         Image(systemName: "arrow.right.square")
                         Text("Sign Out")
+                    }
+                }
+            }
+
+            // Security Section
+            Section(header: Text("Security")) {
+                if canUseBiometrics {
+                    Toggle(isOn: $biometricsEnabled) {
+                        HStack {
+                            Image(systemName: "faceid")
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Face ID Sign In")
+                                Text("Sign in quickly with Face ID")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                    }
+                    .onChange(of: biometricsEnabled) { newValue in
+                        handleBiometricToggle(enabled: newValue)
+                    }
+                } else {
+                    HStack {
+                        Image(systemName: "faceid")
+                            .foregroundColor(.secondary)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Face ID Sign In")
+                                .foregroundColor(.secondary)
+                            Text("Face ID is not available on this device")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
                     }
                 }
             }
@@ -109,6 +145,38 @@ struct SettingsView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(deleteErrorMessage)
+        }
+        .alert("Face ID Error", isPresented: $showBiometricError) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(biometricErrorMessage)
+        }
+        .task {
+            // Check if biometrics is available
+            canUseBiometrics = await authService.canUseBiometrics()
+
+            // Check if credentials are already saved
+            if canUseBiometrics {
+                biometricsEnabled = authService.getBiometricCredentials() != nil
+            }
+        }
+    }
+
+    private func handleBiometricToggle(enabled: Bool) {
+        if enabled {
+            // Check if credentials are already saved
+            if authService.getBiometricCredentials() != nil {
+                // Credentials exist, Face ID is already enabled
+                return
+            }
+
+            // No credentials saved - user needs to sign in with password first
+            biometricErrorMessage = "To enable Face ID, please sign out and sign back in with your email and password. Face ID will be automatically set up during sign-in."
+            showBiometricError = true
+            biometricsEnabled = false
+        } else {
+            // User wants to disable Face ID - clear saved credentials
+            authService.clearBiometricCredentials()
         }
     }
 

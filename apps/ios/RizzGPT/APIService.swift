@@ -13,8 +13,8 @@ class APIService {
     // Using Groq API - FREE and FAST!
     private let baseURL = "https://api.groq.com/openai/v1"
     private var apiKey: String {
-        // Groq API key - FREE tier with generous limits
-        return "REMOVED_GROQ_API_KEY"
+        // API key loaded from secure Config
+        return Config.groqAPIKey
     }
 
     private init() {}
@@ -24,7 +24,7 @@ class APIService {
     func analyzeProfile(bio: String, photoCount: Int) async throws -> ProfileAnalysisResult {
         // Check if API key is available
         guard !apiKey.isEmpty else {
-            print("⚠️ Groq API key not set, using mock data")
+            debugLog("⚠️ Groq API key not set, using mock data")
             return ProfileAnalysisResult.mockResult()
         }
 
@@ -48,7 +48,7 @@ class APIService {
             // For now, return mock data
             return ProfileAnalysisResult.mockResult()
         } catch {
-            print("⚠️ Groq API call failed: \(error), using mock data")
+            debugLog("⚠️ Groq API call failed: \(error), using mock data")
             return ProfileAnalysisResult.mockResult()
         }
     }
@@ -62,7 +62,7 @@ class APIService {
     ) async throws -> [ConversationOpener] {
         // Check if API key is available
         guard !apiKey.isEmpty else {
-            print("⚠️ Groq API key not set, using mock data")
+            debugLog("⚠️ Groq API key not set, using mock data")
             return ConversationOpener.mockStarters()
         }
 
@@ -88,7 +88,7 @@ class APIService {
             // For now, return mock data
             return ConversationOpener.mockStarters()
         } catch {
-            print("⚠️ Groq API call failed: \(error), using mock data")
+            debugLog("⚠️ Groq API call failed: \(error), using mock data")
             return ConversationOpener.mockStarters()
         }
     }

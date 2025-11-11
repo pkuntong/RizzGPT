@@ -8,18 +8,19 @@
 import SwiftUI
 
 struct DatingStrategyView: View {
+    @Binding var selectedTab: Int
     @AppStorage("hasCompletedAssessment") private var hasCompletedAssessment = false
     @AppStorage("userExperienceLevel") private var userExperienceLevel = ""
     @AppStorage("userChallenge") private var userChallenge = ""
     @AppStorage("userGoal") private var userGoal = ""
     @State private var showAssessment = false
-    @State private var selectedTab: DashboardTab = .overview
+    @State private var selectedDashboardTab: DashboardTab = .overview
 
     var body: some View {
         NavigationView {
             Group {
                 if hasCompletedAssessment {
-                    PersonalizedDashboard(selectedTab: $selectedTab)
+                    PersonalizedDashboard(selectedTab: $selectedDashboardTab, mainTabSelection: $selectedTab)
                 } else {
                     AssessmentPromptView(showAssessment: $showAssessment)
                 }
@@ -263,6 +264,7 @@ enum DashboardTab: String, CaseIterable {
 // MARK: - Personalized Dashboard
 struct PersonalizedDashboard: View {
     @Binding var selectedTab: DashboardTab
+    @Binding var mainTabSelection: Int
     @AppStorage("userExperienceLevel") private var userExperienceLevel = ""
     @AppStorage("userChallenge") private var userChallenge = ""
     @AppStorage("userGoal") private var userGoal = ""
@@ -294,7 +296,8 @@ struct PersonalizedDashboard: View {
                         OverviewTabContent(
                             experienceLevel: userExperienceLevel,
                             challenge: userChallenge,
-                            goal: userGoal
+                            goal: userGoal,
+                            mainTabSelection: $mainTabSelection
                         )
                     case .tips:
                         TipsTabContent()
@@ -360,7 +363,7 @@ struct OverviewTabContent: View {
     let experienceLevel: String
     let challenge: String
     let goal: String
-    @State private var selectedTab: Int = 3 // For navigation to tabs
+    @Binding var mainTabSelection: Int
 
     var body: some View {
         VStack(spacing: 20) {
@@ -430,11 +433,7 @@ struct OverviewTabContent: View {
 
                 Button(action: {
                     // Navigate to Conversation Starters tab (index 3)
-                    if let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-                       let window = windowScene.windows.first,
-                       let tabBarController = window.rootViewController as? UITabBarController {
-                        tabBarController.selectedIndex = 3
-                    }
+                    mainTabSelection = 3
                 }) {
                     QuickActionCard(
                         icon: "message.fill",
@@ -447,11 +446,7 @@ struct OverviewTabContent: View {
 
                 Button(action: {
                     // Navigate to Profile tab (index 1)
-                    if let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-                       let window = windowScene.windows.first,
-                       let tabBarController = window.rootViewController as? UITabBarController {
-                        tabBarController.selectedIndex = 1
-                    }
+                    mainTabSelection = 1
                 }) {
                     QuickActionCard(
                         icon: "person.circle.fill",
@@ -462,40 +457,47 @@ struct OverviewTabContent: View {
                 }
                 .buttonStyle(PlainButtonStyle())
 
-                Button(action: {
-                    // Show a daily tip alert (simple implementation)
-                    let tips = [
-                        "First impressions matter! Use natural lighting in your photos.",
-                        "Ask open-ended questions to keep conversations flowing.",
-                        "Show genuine interest by referencing their profile.",
-                        "Be yourself - authenticity is more attractive than perfection."
-                    ]
-                    if let randomTip = tips.randomElement() {
-                        DispatchQueue.main.async {
-                            let alert = UIAlertController(
-                                title: "💡 Daily Tip",
-                                message: randomTip,
-                                preferredStyle: .alert
-                            )
-                            alert.addAction(UIAlertAction(title: "Got it!", style: .default))
-
-                            if let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-                               let window = windowScene.windows.first,
-                               let rootVC = window.rootViewController {
-                                rootVC.present(alert, animated: true)
-                            }
-                        }
-                    }
-                }) {
-                    QuickActionCard(
-                        icon: "lightbulb.fill",
-                        title: "Daily Tip",
-                        description: "Learn something new",
-                        color: .orange
-                    )
-                }
-                .buttonStyle(PlainButtonStyle())
+                DailyTipButton()
             }
+        }
+    }
+}
+
+// MARK: - Daily Tip Button
+struct DailyTipButton: View {
+    @State private var showTipAlert = false
+    @State private var currentTip = ""
+
+    private let tips = [
+        "First impressions matter! Use natural lighting in your photos.",
+        "Ask open-ended questions to keep conversations flowing.",
+        "Show genuine interest by referencing their profile.",
+        "Be yourself - authenticity is more attractive than perfection.",
+        "Smile in your photos - it makes you more approachable!",
+        "Mention specific details from their bio in your opener.",
+        "Use humor wisely - it shows confidence and breaks the ice.",
+        "Don't be afraid to show your hobbies and passions.",
+        "Keep the conversation balanced - ask and share equally.",
+        "End conversations on a high note - leave them wanting more!"
+    ]
+
+    var body: some View {
+        Button(action: {
+            currentTip = tips.randomElement() ?? tips[0]
+            showTipAlert = true
+        }) {
+            QuickActionCard(
+                icon: "lightbulb.fill",
+                title: "Daily Tip",
+                description: "Learn something new",
+                color: .orange
+            )
+        }
+        .buttonStyle(PlainButtonStyle())
+        .alert("💡 Daily Tip", isPresented: $showTipAlert) {
+            Button("Got it!", role: .cancel) {}
+        } message: {
+            Text(currentTip)
         }
     }
 }
@@ -820,7 +822,7 @@ struct AchievementCard: View {
 }
 
 #Preview {
-    DatingStrategyView()
+    DatingStrategyView(selectedTab: .constant(4))
         .environmentObject(AuthService.shared)
         .environmentObject(DatabaseService.shared)
         .environmentObject(RealtimeService.shared)

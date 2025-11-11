@@ -13,13 +13,26 @@ import UIKit
 struct ContentView: View {
     @EnvironmentObject var authService: AuthService
     @State private var showOnboarding = !UserDefaults.standard.bool(forKey: "hasCompletedOnboarding")
+    @State private var loadingTimeout = false
 
     var body: some View {
         Group {
             switch authService.authState {
             case .loading:
                 // Show loading screen while checking authentication
-                LoadingView()
+                if loadingTimeout {
+                    // If loading takes too long, show login screen
+                    LoginView()
+                } else {
+                    LoadingView()
+                        .onAppear {
+                            // Set timeout to prevent infinite loading
+                            Task {
+                                try? await Task.sleep(nanoseconds: 5_000_000_000) // 5 seconds
+                                loadingTimeout = true
+                            }
+                        }
+                }
 
             case .authenticated:
                 // Show onboarding or main app
@@ -105,7 +118,7 @@ struct MainTabView: View {
                 }
                 .tag(3)
 
-            DatingStrategyView()
+            DatingStrategyView(selectedTab: $selectedTab)
                 .tabItem {
                     Label("Strategy", systemImage: "lightbulb.fill")
                 }

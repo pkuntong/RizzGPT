@@ -10,6 +10,9 @@ import Combine
 import Supabase
 import AuthenticationServices
 import LocalAuthentication
+#if canImport(UIKit)
+import UIKit
+#endif
 
 @MainActor
 class AuthService: ObservableObject {
@@ -105,28 +108,54 @@ class AuthService: ObservableObject {
     // MARK: - Session Management
 
     func checkCurrentSession() async {
+        debugLog("🔍 Checking current session...")
+
         do {
             authState = .loading
 
             // Try to restore session from storage
             let session = try await client.auth.session
+            debugLog("✅ Session found for user: \(session.user.email ?? "unknown")")
 
             self.session = session
 
             // Fetch user data from database
-            if let user = try await fetchUserData(userId: session.user.id) {
-                self.currentUser = user
-                authState = .authenticated
+            do {
+                if let user = try await fetchUserData(userId: session.user.id) {
+                    self.currentUser = user
+                    authState = .authenticated
+                    debugLog("✅ User data loaded successfully")
 
-                // Update last seen timestamp
-                await updateLastSeen()
-            } else {
-                // Session exists but no user record - create one
-                try await createUserRecord(from: session.user)
-                await checkCurrentSession() // Retry
+                    // Update last seen timestamp
+                    await updateLastSeen()
+                } else {
+                    // Session exists but no user record - this shouldn't happen
+                    // User needs to sign in properly to trigger user creation
+                    debugLog("⚠️ User record not found in database")
+                    debugLog("ℹ️ User should sign in to create the record")
+                    authState = .unauthenticated
+                    currentUser = nil
+                    self.session = nil
+                }
+            } catch {
+                // Error fetching user data
+                debugLog("❌ Error fetching user data: \(error)")
+
+                // Check if it's a duplicate key error (user exists but we can't fetch it - RLS issue)
+                let errorMessage = error.localizedDescription
+                if errorMessage.contains("duplicate") || errorMessage.contains("unique constraint") {
+                    debugLog("⚠️ Duplicate key error - user exists but can't be fetched (possible RLS policy issue)")
+                    debugLog("ℹ️ User should sign in to proceed")
+                }
+
+                debugLog("🔄 Clearing session and going to unauthenticated")
+                authState = .unauthenticated
+                currentUser = nil
+                self.session = nil
             }
 
         } catch {
+            debugLog("ℹ️ No session found: \(error.localizedDescription)")
             // Check if it's a network error or just no session
             if let urlError = error as? URLError {
                 // Network error - show error state
@@ -173,7 +202,7 @@ class AuthService: ObservableObject {
                         .remove(paths: ["\(userId.uuidString)/\(file.name)"])
                 }
             } catch {
-                print("⚠️ Error deleting photos (may not exist): \(error)")
+                debugLog("⚠️ Error deleting photos (may not exist): \(error)")
                 // Continue with deletion even if no photos exist
             }
 
@@ -186,7 +215,7 @@ class AuthService: ObservableObject {
                 .eq("id", value: userId.uuidString)
                 .execute()
 
-            print("✅ User database record deleted, auth.users should be deleted by trigger")
+            debugLog("✅ User database record deleted, auth.users should be deleted by trigger")
 
             // 3. Sign out locally (this will clear the session)
             try await client.auth.signOut()
@@ -196,10 +225,10 @@ class AuthService: ObservableObject {
             self.session = nil
             self.authState = .unauthenticated
 
-            print("✅ Account deleted successfully")
+            debugLog("✅ Account deleted successfully")
 
         } catch {
-            print("❌ Account deletion error: \(error)")
+            debugLog("❌ Account deletion error: \(error)")
             throw SupabaseError.serverError("Failed to delete account: \(error.localizedDescription)")
         }
     }
@@ -280,23 +309,34 @@ class AuthService: ObservableObject {
 
     // MARK: - Email/Password Authentication
 
-    func signUp(email: String, password: String, fullName: String) async throws {
+    enum SignUpResult {
+        case success  // Email confirmation disabled, user is signed in
+        case emailVerificationRequired  // Email confirmation enabled, user needs to verify
+    }
+
+    func signUp(email: String, password: String, fullName: String) async throws -> SignUpResult {
+        debugLog("📝 Starting sign up for: \(email)")
+
         // Validate inputs before attempting signup
         let emailValidation = validateEmail(email)
         if case .invalid(let message) = emailValidation {
+            debugLog("❌ Email validation failed: \(message)")
             throw SupabaseError.serverError(message)
         }
 
         let passwordValidation = validatePassword(password)
         if case .invalid(let message) = passwordValidation {
+            debugLog("❌ Password validation failed: \(message)")
             throw SupabaseError.serverError(message)
         }
 
         let nameValidation = validateFullName(fullName)
         if case .invalid(let message) = nameValidation {
+            debugLog("❌ Name validation failed: \(message)")
             throw SupabaseError.serverError(message)
         }
 
+        debugLog("✅ All validations passed, calling Supabase signUp...")
         do {
             let response = try await client.auth.signUp(
                 email: email,
@@ -311,24 +351,65 @@ class AuthService: ObservableObject {
                 // Email confirmation is disabled - we got a session immediately
                 self.session = session
 
-                // Create user record in database
-                try await createUserRecord(from: session.user, fullName: fullName)
+                // Try to fetch existing user first (user might already exist from previous signup)
+                let existingUser = try? await fetchUserData(userId: session.user.id)
 
-                // Fetch the created user
-                if let user = try await fetchUserData(userId: session.user.id) {
+                if let user = existingUser {
+                    // User already exists, just use it
                     self.currentUser = user
                     authState = .authenticated
+                    debugLog("✅ Existing user found, signing in")
+                } else {
+                    // User doesn't exist, create new record
+                    debugLog("📝 Creating new user record...")
+                    do {
+                        try await createUserRecord(from: session.user, fullName: fullName)
+                        debugLog("✅ User record created successfully")
+
+                        // Fetch the newly created user
+                        if let user = try await fetchUserData(userId: session.user.id) {
+                            self.currentUser = user
+                            authState = .authenticated
+                            debugLog("✅ New user loaded successfully")
+                        } else {
+                            throw SupabaseError.serverError("Failed to load newly created user")
+                        }
+                    } catch {
+                        // If creating user fails with duplicate error, try to fetch existing user one more time
+                        if error.localizedDescription.contains("duplicate") || error.localizedDescription.contains("unique constraint") {
+                            debugLog("⚠️ Duplicate detected, fetching existing record...")
+                            if let user = try? await fetchUserData(userId: session.user.id) {
+                                self.currentUser = user
+                                authState = .authenticated
+                                debugLog("✅ Existing user loaded after duplicate error")
+                            } else {
+                                throw SupabaseError.serverError("Account setup failed. Please try signing in instead.")
+                            }
+                        } else {
+                            debugLog("❌ Failed to create user record: \(error)")
+                            throw error
+                        }
+                    }
                 }
+                return .success
             } else {
                 // Email confirmation is enabled - user needs to confirm email
-                print("ℹ️ Sign up successful, but email confirmation required for: \(email)")
-                
-                // Show a helpful message
-                throw SupabaseError.serverError("Please check your email to confirm your account before signing in.")
+                debugLog("ℹ️ Sign up successful, email confirmation required for: \(email)")
+                debugLog("📧 User will receive confirmation email from Supabase")
+
+                // Return success state instead of throwing error
+                return .emailVerificationRequired
             }
 
         } catch {
-            print("Sign-Up error: \(error)")
+            debugLog("Sign-Up error: \(error)")
+
+            // Check if this is a duplicate email error
+            if error.localizedDescription.contains("duplicate") || error.localizedDescription.contains("unique constraint") {
+                authState = .error(SupabaseError.serverError("An account with this email already exists. Please sign in instead."))
+                throw SupabaseError.serverError("An account with this email already exists. Please sign in instead.")
+            }
+
             authState = .error(SupabaseError.serverError(error.localizedDescription))
             throw error
         }
@@ -384,38 +465,93 @@ class AuthService: ObservableObject {
 
             self.session = session
 
-            // Fetch user data - create record if it doesn't exist
+            // Try to fetch existing user data
+            var user: SupabaseUser?
+
             do {
-                if let user = try await fetchUserData(userId: session.user.id) {
-                    self.currentUser = user
-                    authState = .authenticated
-
-                    // Update last seen
-                    await updateLastSeen()
-
-                    // Save credentials for biometric auth if enabled
-                    if await canUseBiometrics() {
-                        saveBiometricCredentials(email: email, password: password)
-                    }
-                }
+                user = try await fetchUserData(userId: session.user.id)
+                debugLog("✅ Found existing user record")
             } catch {
-                // User exists in auth but not in users table - create record
-                print("⚠️ User record not found, creating...")
-                try await createUserRecord(from: session.user, fullName: nil)
+                debugLog("⚠️ No existing user record found or fetch error: \(error.localizedDescription)")
+                user = nil
+            }
 
-                // Fetch the newly created user
-                if let user = try await fetchUserData(userId: session.user.id) {
-                    self.currentUser = user
-                    authState = .authenticated
+            // If user doesn't exist, create the record
+            if user == nil {
+                debugLog("⚠️ User record not found, creating new record...")
 
-                    // Update last seen
-                    await updateLastSeen()
+                // Extract full name from auth user metadata
+                let fullName = session.user.userMetadata["full_name"]?.stringValue
+                debugLog("📝 Retrieved full name from metadata: \(fullName ?? "nil")")
+                debugLog("📝 All metadata keys: \(session.user.userMetadata.keys.joined(separator: ", "))")
 
-                    // Save credentials for biometric auth if enabled
-                    if await canUseBiometrics() {
-                        saveBiometricCredentials(email: email, password: password)
+                do {
+                    try await createUserRecord(from: session.user, fullName: fullName)
+                    debugLog("✅ User record created successfully")
+
+                    // Add a small delay to ensure database consistency
+                    try await Task.sleep(nanoseconds: 500_000_000) // 0.5 seconds
+
+                    // Fetch the newly created user
+                    do {
+                        user = try await fetchUserData(userId: session.user.id)
+                        debugLog("✅ Successfully fetched newly created user")
+                    } catch {
+                        debugLog("❌ First attempt to fetch new user failed: \(error.localizedDescription)")
+                        // Try one more time
+                        try await Task.sleep(nanoseconds: 500_000_000)
+                        user = try await fetchUserData(userId: session.user.id)
+                        debugLog("✅ Successfully fetched user on retry")
+                    }
+                } catch {
+                    let errorMessage = error.localizedDescription
+                    debugLog("❌ Error during user creation: \(errorMessage)")
+                    debugLog("❌ Full error: \(error)")
+
+                    // Handle duplicate key error - user already exists
+                    if errorMessage.contains("duplicate") || errorMessage.contains("unique constraint") || errorMessage.contains("users_email_key") {
+                        debugLog("⚠️ User already exists (duplicate key), fetching existing record...")
+                        try await Task.sleep(nanoseconds: 500_000_000)
+                        user = try? await fetchUserData(userId: session.user.id)
+                    } else {
+                        // Some other error occurred, rethrow it
+                        debugLog("❌ Rethrowing error as it's not a duplicate")
+                        throw error
                     }
                 }
+            }
+
+            // Ensure we have a user before proceeding
+            guard let finalUser = user else {
+                debugLog("❌ CRITICAL: Still no user data after all attempts")
+                debugLog("📧 Email: \(session.user.email ?? "unknown")")
+                debugLog("🆔 User ID: \(session.user.id)")
+                debugLog("🔑 Metadata: \(session.user.userMetadata)")
+                throw SupabaseError.serverError("Failed to load user data. Please try again.")
+            }
+            
+            self.currentUser = finalUser
+            authState = .authenticated
+            
+            // Update last seen
+            await updateLastSeen()
+
+            // Save credentials for biometric auth if enabled
+            let biometricsAvailable = await canUseBiometrics()
+            debugLog("🔐 Biometrics available: \(biometricsAvailable)")
+            if biometricsAvailable {
+                debugLog("💾 Saving biometric credentials...")
+                saveBiometricCredentials(email: email, password: password)
+                debugLog("✅ Biometric credentials saved successfully!")
+
+                // Verify the credentials were saved
+                if let savedCreds = getBiometricCredentials() {
+                    debugLog("✅ Verified saved credentials for: \(savedCreds.email)")
+                } else {
+                    debugLog("⚠️ Warning: Failed to verify saved credentials")
+                }
+            } else {
+                debugLog("⚠️ Biometrics not available on this device/simulator")
             }
 
         } catch let error as SupabaseError {
@@ -423,7 +559,17 @@ class AuthService: ObservableObject {
             authState = .error(error)
             throw error
         } catch {
-            print("Sign-In error: \(error)")
+            debugLog("Sign-In error: \(error)")
+            let errorMessage = error.localizedDescription
+
+            // Check for email confirmation error
+            if errorMessage.contains("Email not confirmed") || errorMessage.contains("email_not_confirmed") || errorMessage.contains("Email link is invalid or has expired") {
+                let confirmError = SupabaseError.serverError("Email not confirmed. Please check your inbox for the confirmation link from RizzGPT and click it. If you can't find it, check your spam folder or try signing up again.")
+                self.error = confirmError
+                authState = .error(confirmError)
+                throw confirmError
+            }
+
             self.error = SupabaseError.serverError(error.localizedDescription)
             authState = .error(SupabaseError.serverError(error.localizedDescription))
             throw error
@@ -471,7 +617,7 @@ class AuthService: ObservableObject {
         // Extract identity token
         guard let identityToken = credential.identityToken,
               let tokenString = String(data: identityToken, encoding: .utf8) else {
-            print("Failed to extract identity token from Apple credential")
+            debugLog("Failed to extract identity token from Apple credential")
             throw SupabaseError.serverError("Failed to get identity token from Apple")
         }
 
@@ -485,26 +631,76 @@ class AuthService: ObservableObject {
 
             self.session = session
 
-            // Check if user exists in database
-            if let user = try await fetchUserData(userId: session.user.id) {
-                self.currentUser = user
-                authState = .authenticated
-            } else {
-                // Create user record for new Apple sign-in
+            // Try to fetch existing user data
+            var user: SupabaseUser?
+
+            do {
+                user = try await fetchUserData(userId: session.user.id)
+                debugLog("✅ Found existing user record for Apple Sign-In")
+            } catch {
+                debugLog("⚠️ No existing user record found for Apple Sign-In: \(error.localizedDescription)")
+                user = nil
+            }
+
+            // If user doesn't exist, create the record
+            if user == nil {
+                debugLog("⚠️ User record not found for Apple Sign-In, creating...")
+
                 let fullName = [credential.fullName?.givenName, credential.fullName?.familyName]
                     .compactMap { $0 }
                     .joined(separator: " ")
 
-                try await createUserRecord(
-                    from: session.user,
-                    fullName: fullName.isEmpty ? nil : fullName
-                )
+                do {
+                    try await createUserRecord(
+                        from: session.user,
+                        fullName: fullName.isEmpty ? nil : fullName
+                    )
+                    debugLog("✅ User record created successfully for Apple Sign-In")
 
-                await checkCurrentSession()
+                    // Add a small delay to ensure database consistency
+                    try await Task.sleep(nanoseconds: 500_000_000) // 0.5 seconds
+
+                    // Fetch the newly created user
+                    do {
+                        user = try await fetchUserData(userId: session.user.id)
+                        debugLog("✅ Successfully fetched newly created Apple user")
+                    } catch {
+                        debugLog("❌ First attempt to fetch new Apple user failed: \(error.localizedDescription)")
+                        // Try one more time
+                        try await Task.sleep(nanoseconds: 500_000_000)
+                        user = try await fetchUserData(userId: session.user.id)
+                        debugLog("✅ Successfully fetched Apple user on retry")
+                    }
+                } catch {
+                    let errorMessage = error.localizedDescription
+                    debugLog("❌ Error creating Apple user record: \(errorMessage)")
+
+                    // Handle duplicate key error - user already exists
+                    if errorMessage.contains("duplicate") || errorMessage.contains("unique constraint") {
+                        debugLog("⚠️ Apple user already exists (duplicate key), fetching existing record...")
+                        try await Task.sleep(nanoseconds: 500_000_000)
+                        user = try? await fetchUserData(userId: session.user.id)
+                    } else {
+                        // Some other error occurred, rethrow it
+                        throw error
+                    }
+                }
             }
 
+            // Ensure we have a user before proceeding
+            guard let finalUser = user else {
+                debugLog("❌ CRITICAL: Still no user data after all attempts for Apple Sign-In")
+                debugLog("📧 Email: \(session.user.email ?? "unknown")")
+                debugLog("🆔 User ID: \(session.user.id)")
+                throw SupabaseError.serverError("Failed to load user data after Apple Sign-In. Please try again.")
+            }
+            
+            self.currentUser = finalUser
+            authState = .authenticated
+            debugLog("✅ Apple Sign-In successful for: \(finalUser.email)")
+
         } catch {
-            print("Apple Sign-In error: \(error)")
+            debugLog("Apple Sign-In error: \(error)")
             authState = .error(SupabaseError.serverError(error.localizedDescription))
             throw error
         }
@@ -546,9 +742,94 @@ class AuthService: ObservableObject {
     }
 
     func signInWithGoogle() async throws {
-        // Google Sign-In implementation
-        // You'll need to add Google Sign-In SDK
-        throw SupabaseError.serverError("Google Sign-In not yet implemented")
+        debugLog("🔑 Starting Google Sign-In via Supabase OAuth")
+
+        do {
+            // Use Supabase's OAuth flow for Google
+            // This will open Safari for authentication, then deep link back to app
+            let session = try await client.auth.signInWithOAuth(
+                provider: .google,
+                redirectTo: URL(string: "paukuntong.rizzgpt://auth/callback")
+            )
+
+            debugLog("✅ Google OAuth session received")
+
+            try await processOAuthSession(session)
+
+        } catch {
+            debugLog("❌ Google Sign-In error: \(error.localizedDescription)")
+            throw SupabaseError.serverError("Failed to initiate Google sign-in. Please try again.")
+        }
+    }
+
+    func handleOAuthCallback(accessToken: String, refreshToken: String) async throws {
+        debugLog("🔑 Handling OAuth callback with tokens")
+
+        do {
+            // Set the session using the OAuth tokens
+            let session = try await client.auth.setSession(
+                accessToken: accessToken,
+                refreshToken: refreshToken
+            )
+
+            try await processOAuthSession(session)
+
+        } catch {
+            debugLog("❌ OAuth callback error: \(error.localizedDescription)")
+            let supabaseError = SupabaseError.serverError("Failed to complete OAuth sign-in")
+            self.error = supabaseError
+            authState = .error(supabaseError)
+            throw error
+        }
+    }
+
+    private func processOAuthSession(_ session: Session) async throws {
+        self.session = session
+        debugLog("✅ Session stored from OAuth response")
+
+        // Fetch or create user data
+        do {
+            if let user = try await fetchUserData(userId: session.user.id) {
+                self.currentUser = user
+                authState = .authenticated
+                debugLog("✅ User found in database")
+
+                await updateLastSeen()
+                return
+            }
+
+            debugLog("⚠️ User not found in database, creating...")
+            try await createUserRecord(from: session.user, fullName: nil)
+
+            if let createdUser = try await fetchUserData(userId: session.user.id) {
+                self.currentUser = createdUser
+                authState = .authenticated
+                await updateLastSeen()
+                debugLog("✅ User record created and fetched")
+                return
+            }
+
+            throw SupabaseError.serverError("Failed to load user profile after sign-in.")
+
+        } catch {
+            let errorMessage = error.localizedDescription
+
+            // Handle duplicate key error gracefully
+            if errorMessage.contains("duplicate") || errorMessage.contains("unique constraint") {
+                debugLog("⚠️ User already exists (duplicate key), fetching existing record...")
+                if let user = try await fetchUserData(userId: session.user.id) {
+                    self.currentUser = user
+                    authState = .authenticated
+                    await updateLastSeen()
+                    return
+                }
+            }
+
+            let supabaseError = SupabaseError.serverError("Failed to fetch user data: \(error.localizedDescription)")
+            self.error = supabaseError
+            authState = .error(supabaseError)
+            throw supabaseError
+        }
     }
 
     // MARK: - Biometric Authentication
@@ -590,7 +871,7 @@ class AuthService: ObservableObject {
         }
     }
 
-    private func getBiometricCredentials() -> (email: String, password: String)? {
+    func getBiometricCredentials() -> (email: String, password: String)? {
         guard let data = KeychainHelper.load(key: "biometric_credentials"),
               let credentials = try? JSONDecoder().decode([String: String].self, from: data),
               let email = credentials["email"],
@@ -600,35 +881,59 @@ class AuthService: ObservableObject {
         return (email, password)
     }
 
-    private func clearBiometricCredentials() {
+    func clearBiometricCredentials() {
         KeychainHelper.delete(key: "biometric_credentials")
+    }
+
+    func authenticateWithBiometrics() async throws {
+        let context = biometricContext
+        var error: NSError?
+
+        guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error) else {
+            throw SupabaseError.serverError("Biometric authentication not available")
+        }
+
+        let reason = "Authenticate to enable Face ID sign in"
+        let success = try await context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: reason)
+
+        if !success {
+            throw SupabaseError.serverError("Biometric authentication failed")
+        }
     }
 
     // MARK: - User Data Management
 
     private func fetchUserData(userId: UUID) async throws -> SupabaseUser? {
-        print("🔍 DEBUG: Fetching user data for ID: \(userId)")
+        debugLog("🔍 Fetching user data for ID: \(userId)")
 
         do {
-            let response: SupabaseUser = try await client
+            let response: [SupabaseUser] = try await client
                 .from("users")
                 .select()
                 .eq("id", value: userId.uuidString)
-                .single()
                 .execute()
                 .value
 
-            print("✅ DEBUG: Successfully fetched user data for: \(response.email)")
-            return response
+            if let user = response.first {
+                debugLog("✅ Successfully fetched user data for: \(user.email)")
+                return user
+            } else {
+                debugLog("ℹ️ No user data found for ID: \(userId)")
+                return nil
+            }
         } catch {
-            print("❌ DEBUG: Failed to fetch user data. Error: \(error)")
-            print("❌ DEBUG: Error type: \(type(of: error))")
-            print("❌ DEBUG: Error description: \(error.localizedDescription)")
+            debugLog("❌ Failed to fetch user data. Error: \(error)")
+            debugLog("❌ Error type: \(type(of: error))")
+            debugLog("❌ Error description: \(error.localizedDescription)")
             throw error
         }
     }
 
     private func createUserRecord(from authUser: User, fullName: String? = nil) async throws {
+        debugLog("📝 Creating user record for ID: \(authUser.id)")
+        debugLog("📧 Email: \(authUser.email ?? "nil")")
+        debugLog("👤 Full Name: \(fullName ?? "nil")")
+        
         let referralCode = generateReferralCode()
 
         let newUser = UserInsert(
@@ -647,23 +952,41 @@ class AuthService: ObservableObject {
             referralCount: 0
         )
 
-        try await client
-            .from("users")
-            .insert(newUser)
-            .execute()
+        do {
+            debugLog("🔄 Attempting to insert user into database...")
+            try await client
+                .from("users")
+                .insert(newUser)
+                .execute()
+            debugLog("✅ User record inserted successfully")
+        } catch {
+            debugLog("❌ Failed to insert user record")
+            debugLog("❌ Error: \(error)")
+            debugLog("❌ Error type: \(type(of: error))")
+            debugLog("❌ Localized description: \(error.localizedDescription)")
+            throw error
+        }
 
         // Also create empty profile
-        let profile = ProfileInsert(
-            userId: authUser.id.uuidString,
-            photoCount: 0,
-            viewsCount: 0,
-            optimizationCount: 0
-        )
+        do {
+            debugLog("🔄 Attempting to insert profile...")
+            let profile = ProfileInsert(
+                userId: authUser.id.uuidString,
+                photoCount: 0,
+                viewsCount: 0,
+                optimizationCount: 0
+            )
 
-        try await client
-            .from("profiles")
-            .insert(profile)
-            .execute()
+            try await client
+                .from("profiles")
+                .insert(profile)
+                .execute()
+            debugLog("✅ Profile record inserted successfully")
+        } catch {
+            debugLog("❌ Failed to insert profile record")
+            debugLog("❌ Error: \(error)")
+            // Don't throw here - profile is optional, user record is more important
+        }
     }
 
     func updateUserProfile(updates: [String: Any]) async throws {

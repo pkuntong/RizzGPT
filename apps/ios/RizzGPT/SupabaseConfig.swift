@@ -10,8 +10,8 @@ import Supabase
 
 /// Supabase configuration and client setup
 enum SupabaseConfig {
-    static let url = URL(string: "https://sbhjbqbdtyyybiqsoxcr.supabase.co")!
-    static let anonKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNiaGpicWJkdHl5eWJpcXNveGNyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjAzNTU1NzYsImV4cCI6MjA3NTkzMTU3Nn0.9mZKtBtY_89QmFyekEjjjCPkgVjFrwXFQ28RWphm3vI"
+    static let url = URL(string: Config.supabaseURL)!
+    static let anonKey = Config.supabaseAnonKey
 
     /// Shared Supabase client instance
     static let client: SupabaseClient = {

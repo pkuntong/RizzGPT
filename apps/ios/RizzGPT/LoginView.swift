@@ -16,6 +16,8 @@ struct LoginView: View {
     @State private var isSignUp = false
     @State private var showError = false
     @State private var showResetPassword = false
+    @State private var showEmailVerification = false
+    @State private var showFaceIDSetup = false
     @State private var isLoading = false
     @State private var canUseBiometrics = false
 
@@ -219,9 +221,9 @@ struct LoginView: View {
                         .frame(height: 50)
                         .cornerRadius(12)
                         .disabled(isLoading)
-                        
+
                         // Biometric sign in (if available and credentials saved)
-                        if canUseBiometrics {
+                        if canUseBiometrics && authService.getBiometricCredentials() != nil {
                             Button {
                                 handleBiometricAuth()
                             } label: {
@@ -248,7 +250,27 @@ struct LoginView: View {
             .alert("Error", isPresented: $showError) {
                 Button("OK", role: .cancel) { }
             } message: {
-                Text(authService.error?.localizedDescription ?? "An error occurred")
+                if let error = authService.error?.localizedDescription {
+                    Text(error)
+                } else {
+                    Text("An error occurred. Please try again.")
+                }
+            }
+            .alert("Sign Up Complete!", isPresented: $showEmailVerification) {
+                Button("Got it!", role: .cancel) {
+                    // Switch back to sign in view
+                    isSignUp = false
+                    // Keep email filled in for convenience
+                    password = ""
+                    fullName = ""
+                }
+            } message: {
+                Text("Check your email for a confirmation link. After clicking the link, return here and sign in with your email and password.")
+            }
+            .alert("Face ID Enabled", isPresented: $showFaceIDSetup) {
+                Button("Got it!", role: .cancel) {}
+            } message: {
+                Text("Face ID sign-in has been set up successfully! Next time you can sign in quickly using Face ID.")
             }
             .sheet(isPresented: $showResetPassword) {
                 PasswordResetSheet(email: $email)
@@ -290,14 +312,45 @@ struct LoginView: View {
         Task {
             do {
                 if isSignUp {
-                    try await authService.signUp(email: email, password: password, fullName: fullName)
+                    let result = try await authService.signUp(email: email, password: password, fullName: fullName)
+
+                    await MainActor.run {
+                        // Check the result
+                        switch result {
+                        case .success:
+                            // User is signed in immediately (email confirmation disabled)
+                            // Do nothing, authentication state will update automatically
+                            break
+
+                        case .emailVerificationRequired:
+                            // Show success message about email verification
+                            showEmailVerification = true
+                        }
+                    }
                 } else {
+                    // Save credentials if Face ID setup succeeds
+                    let hadBiometricsEnabledBefore = authService.getBiometricCredentials() != nil
+
                     try await authService.signIn(email: email, password: password)
+
+                    // Check if Face ID was just set up (didn't have it before, but has it now)
+                    await MainActor.run {
+                        if !hadBiometricsEnabledBefore && canUseBiometrics && authService.getBiometricCredentials() != nil {
+                            showFaceIDSetup = true
+                        }
+                    }
                 }
             } catch {
-                print("Authentication error: \(error)")
+                debugLog("Authentication error: \(error)")
+                let errorMessage = error.localizedDescription
+
                 await MainActor.run {
-                    showError = true
+                    // Check if this is the email verification error (shouldn't happen now, but keep as fallback)
+                    if errorMessage.contains("check your email") || errorMessage.contains("confirm your account") {
+                        showEmailVerification = true
+                    } else {
+                        showError = true
+                    }
                 }
             }
             await MainActor.run {
@@ -315,7 +368,7 @@ struct LoginView: View {
                     do {
                         try await authService.signInWithApple(credential: credential)
                     } catch {
-                        print("Apple Sign-In error: \(error)")
+                        debugLog("Apple Sign-In error: \(error)")
                         await MainActor.run {
                             showError = true
                         }
@@ -325,11 +378,11 @@ struct LoginView: View {
                     }
                 }
             } else {
-                print("Failed to get Apple ID credential")
+                debugLog("Failed to get Apple ID credential")
                 showError = true
             }
         case .failure(let error):
-            print("Apple Sign-In failed: \(error)")
+            debugLog("Apple Sign-In failed: \(error)")
             // Don't show error for user cancellation
             if (error as NSError).code != ASAuthorizationError.canceled.rawValue {
                 showError = true
@@ -343,7 +396,7 @@ struct LoginView: View {
             do {
                 try await authService.signInWithBiometrics()
             } catch {
-                print("Biometric authentication error: \(error)")
+                debugLog("Biometric authentication error: \(error)")
                 await MainActor.run {
                     showError = true
                 }
@@ -353,6 +406,7 @@ struct LoginView: View {
             }
         }
     }
+
 
     // MARK: - Validation Methods
 
