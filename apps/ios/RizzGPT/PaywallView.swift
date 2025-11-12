@@ -30,155 +30,184 @@ struct PaywallView: View {
 
     var body: some View {
         NavigationView {
-            ScrollView {
-                VStack(spacing: 32) {
-                    headerSection
-                    featuresListSection
-
-                    // Subscription Options
-                    switch store.loadingState {
-                    case .idle, .loading:
-                        VStack(spacing: 12) {
-                            ProgressView()
-                                .scaleEffect(1.2)
-                            Text("Loading subscription plans...")
-                                .font(.subheadline)
-                                .foregroundColor(.secondary)
+            scrollContent
+                .navigationTitle("Premium")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .navigationBarTrailing) {
+                        Button("Close") {
+                            dismiss()
                         }
-                        .padding()
-
-                    case .loaded:
-                        if !store.products.isEmpty {
-                            VStack(spacing: 16) {
-                                Text("Choose Your Plan")
-                                    .font(.headline)
-                                    .fontWeight(.semibold)
-
-                                ForEach(store.products, id: \.id) { product in
-                                    SubscriptionCard(
-                                        product: product,
-                                        isSelected: selectedProduct?.id == product.id,
-                                        store: store
-                                    ) {
-                                        selectedProduct = product
-                                    }
-                                }
-
-                                // Promo Code Section
-                                PromoCodeSection(
-                                    promoCode: $promoCode,
-                                    showPromoInput: $showPromoInput,
-                                    store: store,
-                                    userId: authService.userId ?? "",
-                                    selectedProductId: selectedProduct?.id
-                                )
-                            }
-                            .padding(.horizontal)
-                        } else {
-                            ErrorStateView {
-                                Task {
-                                    await store.loadProducts()
-                                }
-                            }
-                        }
-
-                    case .failed(let errorMessage):
-                        ErrorStateView(errorMessage: errorMessage) {
-                            Task {
-                                await store.loadProducts()
-                            }
-                        }
-                    }
-
-                    // Subscribe Button
-                    if let selectedProduct = selectedProduct {
-                        Button(action: {
-                            Task {
-                                await purchaseProduct(selectedProduct)
-                            }
-                        }) {
-                            HStack(spacing: 12) {
-                                if isPurchasing {
-                                    ProgressView()
-                                        .progressViewStyle(CircularProgressViewStyle(tint: .white))
-                                } else {
-                                    Image(systemName: "crown.fill")
-                                    Text("Subscribe Now")
-                                }
-                            }
-                            .font(.headline)
-                            .foregroundColor(.white)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 16)
-                            .background(
-                                LinearGradient(
-                                    colors: [.yellow, .orange],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                            )
-                            .cornerRadius(16)
-                            .shadow(color: .orange.opacity(0.3), radius: 10, x: 0, y: 5)
-                        }
-                        .disabled(isPurchasing)
-                        .padding(.horizontal)
-                    }
-
-                    // Restore Purchases Button
-                    Button(action: {
-                        Task {
-                            await store.restorePurchases()
-                        }
-                    }) {
-                        Text("Restore Purchases")
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
-                    }
-
-                    // Terms and Privacy
-                    HStack(spacing: 16) {
-                        Link("Terms of Service", destination: URL(string: "https://www.rizzgpt.dev/terms")!)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-
-                        Text("•")
-                            .foregroundColor(.secondary)
-
-                        Link("Privacy Policy", destination: URL(string: "https://www.rizzgpt.dev/privacy")!)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
-                    .padding(.bottom, 32)
-                }
-            }
-            .navigationTitle("Premium")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Close") {
-                        dismiss()
                     }
                 }
-            }
-            .background(
-                LinearGradient(
-                    colors: [Color.yellow.opacity(0.05), Color.orange.opacity(0.05)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                .ignoresSafeArea()
-            )
-            .alert("Purchase Failed", isPresented: $showError) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(errorMessage)
-            }
+                .background(backgroundGradient)
+                .alert("Purchase Failed", isPresented: $showError) {
+                    Button("OK", role: .cancel) {}
+                } message: {
+                    Text(errorMessage)
+                }
         }
         .task {
             if selectedProduct == nil, let firstProduct = store.products.first {
                 selectedProduct = firstProduct
             }
         }
+    }
+    
+    private var scrollContent: some View {
+        ScrollView {
+            VStack(spacing: 32) {
+                headerSection
+                featuresListSection
+                subscriptionOptionsSection
+                subscribeButtonSection
+                restoreButton
+                legalLinks
+            }
+        }
+    }
+    
+    private var backgroundGradient: some View {
+        LinearGradient(
+            colors: [Color.yellow.opacity(0.05), Color.orange.opacity(0.05)],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+        .ignoresSafeArea()
+    }
+    
+    @ViewBuilder
+    private var subscriptionOptionsSection: some View {
+        switch store.loadingState {
+        case .idle, .loading:
+            loadingView
+        case .loaded:
+            if !store.products.isEmpty {
+                productsView
+            } else {
+                errorRetryView
+            }
+        case .failed(let errorMessage):
+            ErrorStateView(errorMessage: errorMessage) {
+                Task {
+                    await store.loadProducts()
+                }
+            }
+        }
+    }
+    
+    private var loadingView: some View {
+        VStack(spacing: 12) {
+            ProgressView()
+                .scaleEffect(1.2)
+            Text("Loading subscription plans...")
+                .font(.subheadline)
+                .foregroundColor(.secondary)
+        }
+        .padding()
+    }
+    
+    private var productsView: some View {
+        VStack(spacing: 16) {
+            Text("Choose Your Plan")
+                .font(.headline)
+                .fontWeight(.semibold)
+
+            ForEach(store.products, id: \.id) { product in
+                SubscriptionCard(
+                    product: product,
+                    isSelected: selectedProduct?.id == product.id,
+                    store: store
+                ) {
+                    selectedProduct = product
+                }
+            }
+
+            PromoCodeSection(
+                promoCode: $promoCode,
+                showPromoInput: $showPromoInput,
+                store: store,
+                userId: authService.userId ?? "",
+                selectedProductId: selectedProduct?.id
+            )
+        }
+        .padding(.horizontal)
+    }
+    
+    private var errorRetryView: some View {
+        ErrorStateView {
+            Task {
+                await store.loadProducts()
+            }
+        }
+    }
+    
+    @ViewBuilder
+    private var subscribeButtonSection: some View {
+        if let selectedProduct = selectedProduct {
+            Button(action: {
+                Task {
+                    await purchaseProduct(selectedProduct)
+                }
+            }) {
+                subscribeButtonContent
+            }
+            .disabled(isPurchasing)
+            .padding(.horizontal)
+        }
+    }
+    
+    private var subscribeButtonContent: some View {
+        HStack(spacing: 12) {
+            if isPurchasing {
+                ProgressView()
+                    .progressViewStyle(CircularProgressViewStyle(tint: .white))
+            } else {
+                Image(systemName: "crown.fill")
+                Text("Subscribe Now")
+            }
+        }
+        .font(.headline)
+        .foregroundColor(.white)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 16)
+        .background(
+            LinearGradient(
+                colors: [.yellow, .orange],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+        )
+        .cornerRadius(16)
+        .shadow(color: .orange.opacity(0.3), radius: 10, x: 0, y: 5)
+    }
+    
+    private var restoreButton: some View {
+        Button(action: {
+            Task {
+                await store.restorePurchases()
+            }
+        }) {
+            Text("Restore Purchases")
+                .font(.subheadline)
+                .foregroundColor(.secondary)
+        }
+    }
+    
+    private var legalLinks: some View {
+        HStack(spacing: 16) {
+            Link("Terms of Service", destination: URL(string: "https://www.rizzgpt.dev/terms")!)
+                .font(.caption)
+                .foregroundColor(.secondary)
+
+            Text("•")
+                .foregroundColor(.secondary)
+
+            Link("Privacy Policy", destination: URL(string: "https://www.rizzgpt.dev/privacy")!)
+                .font(.caption)
+                .foregroundColor(.secondary)
+        }
+        .padding(.bottom, 32)
     }
     
     // MARK: - View Components

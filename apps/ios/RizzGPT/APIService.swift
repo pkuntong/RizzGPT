@@ -43,7 +43,7 @@ class APIService {
         """
 
         do {
-            let completion = try await callGroqAPI(prompt: prompt, temperature: 0.7)
+            _ = try await callGroqAPI(prompt: prompt, temperature: 0.7)
             // Parse response and create ProfileAnalysisResult
             // For now, return mock data
             return ProfileAnalysisResult.mockResult()
@@ -83,7 +83,7 @@ class APIService {
         """
 
         do {
-            let completion = try await callGroqAPI(prompt: prompt, temperature: 0.9)
+            _ = try await callGroqAPI(prompt: prompt, temperature: 0.9)
             // Parse response and create ConversationOpeners
             // For now, return mock data
             return ConversationOpener.mockStarters()
@@ -116,7 +116,7 @@ class APIService {
         Format as JSON array with: text, tone, successProbability (0-1), context
         """
 
-        let completion = try await callGroqAPI(prompt: prompt, temperature: 0.8)
+        _ = try await callGroqAPI(prompt: prompt, temperature: 0.8)
 
         // Parse response and create ResponseSuggestions
         // For now, return mock data
@@ -145,7 +145,7 @@ class APIService {
         Format as JSON with keys: actionItems (array), weeklyGoals (array), successRate (0-1)
         """
 
-        let completion = try await callGroqAPI(prompt: prompt, temperature: 0.7)
+        _ = try await callGroqAPI(prompt: prompt, temperature: 0.7)
 
         // Parse response and create DatingStrategy
         // For now, return mock data
@@ -167,7 +167,7 @@ class APIService {
         Format as JSON with keys: title, content, category
         """
 
-        let completion = try await callGroqAPI(prompt: prompt, temperature: 0.8)
+        _ = try await callGroqAPI(prompt: prompt, temperature: 0.8)
 
         // Parse response and create DatingTip
         // For now, return mock data

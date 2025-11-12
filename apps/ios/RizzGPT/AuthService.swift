@@ -998,7 +998,7 @@ class AuthService: ObservableObject {
     private func updateLastSeen() async {
         guard let userId = currentUser?.id else { return }
 
-        try? await client
+        _ = try? await client
             .from("users")
             .update(["last_seen_at": ISO8601DateFormatter().string(from: Date())])
             .eq("id", value: userId.uuidString)
@@ -1072,7 +1072,7 @@ class AuthService: ObservableObject {
         let lastRequestDate = user.lastRequestDate ?? Date.distantPast
 
         var newDailyCount = user.dailyAiRequests
-        var newTotalCount = user.totalAiRequests + 1
+        let newTotalCount = user.totalAiRequests + 1
 
         // Reset counter if it's a new day
         if !Calendar.current.isDate(lastRequestDate, inSameDayAs: today) {
@@ -1100,7 +1100,7 @@ class AuthService: ObservableObject {
             lastRequestDate: ISO8601DateFormatter().string(from: Date())
         )
 
-        try await client.database
+        try await client
             .from("users")
             .update(updateData)
             .eq("id", value: user.id.uuidString)
