@@ -127,7 +127,7 @@ struct PaywallView: View {
                 promoCode: $promoCode,
                 showPromoInput: $showPromoInput,
                 store: store,
-                userId: authService.userId ?? "",
+                userId: authService.currentUser?.id.uuidString ?? "",
                 selectedProductId: selectedProduct?.id
             )
         }

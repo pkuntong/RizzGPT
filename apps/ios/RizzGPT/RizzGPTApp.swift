@@ -90,7 +90,7 @@ struct RizzGPTApp: App {
                     // Password reset link
                     debugLog("🔑 Password reset link detected")
 
-                    if let accessToken = queryItems.first(where: { $0.name == "access_token" })?.value {
+                    if queryItems.first(where: { $0.name == "access_token" })?.value != nil {
                         // User clicked password reset link, handle token
                         debugLog("✅ Access token found for password reset")
                         // TODO: Navigate to password reset screen with token

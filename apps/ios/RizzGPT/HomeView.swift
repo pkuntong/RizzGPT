@@ -68,7 +68,7 @@ struct HomeView: View {
                     .padding(.top, 20)
 
                     // Premium Upgrade Button (only show if not premium)
-                    if let user = authService.currentUser, !authService.checkSubscriptionStatus() {
+                    if authService.currentUser != nil && !authService.checkSubscriptionStatus() {
                         Button(action: {
                             showPaywall = true
                         }) {
