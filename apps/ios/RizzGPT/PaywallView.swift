@@ -10,11 +10,14 @@ import StoreKit
 
 struct PaywallView: View {
     @StateObject private var store = StoreManager.shared
+    @EnvironmentObject var authService: AuthService
     @Environment(\.dismiss) private var dismiss
     @State private var selectedProduct: Product?
     @State private var isPurchasing = false
     @State private var showError = false
     @State private var errorMessage = ""
+    @State private var promoCode = ""
+    @State private var showPromoInput = false
 
     let premiumFeatures: [PremiumFeature] = [
         .unlimitedConversationStarters,
@@ -29,36 +32,8 @@ struct PaywallView: View {
         NavigationView {
             ScrollView {
                 VStack(spacing: 32) {
-                    // Header
-                    VStack(spacing: 16) {
-                        Image(systemName: "crown.fill")
-                            .font(.system(size: 60))
-                            .foregroundStyle(
-                                LinearGradient(
-                                    colors: [.yellow, .orange],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
-
-                        Text("Unlock Premium")
-                            .font(.largeTitle)
-                            .fontWeight(.bold)
-
-                        Text("Get unlimited access to all features")
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
-                            .multilineTextAlignment(.center)
-                    }
-                    .padding(.top, 32)
-
-                    // Features List
-                    VStack(spacing: 16) {
-                        ForEach(premiumFeatures, id: \.displayName) { feature in
-                            FeatureRow(feature: feature)
-                        }
-                    }
-                    .padding(.horizontal)
+                    headerSection
+                    featuresListSection
 
                     // Subscription Options
                     switch store.loadingState {
@@ -88,6 +63,15 @@ struct PaywallView: View {
                                         selectedProduct = product
                                     }
                                 }
+
+                                // Promo Code Section
+                                PromoCodeSection(
+                                    promoCode: $promoCode,
+                                    showPromoInput: $showPromoInput,
+                                    store: store,
+                                    userId: authService.userId ?? "",
+                                    selectedProductId: selectedProduct?.id
+                                )
                             }
                             .padding(.horizontal)
                         } else {
@@ -196,6 +180,41 @@ struct PaywallView: View {
             }
         }
     }
+    
+    // MARK: - View Components
+    
+    private var headerSection: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "crown.fill")
+                .font(.system(size: 60))
+                .foregroundStyle(
+                    LinearGradient(
+                        colors: [.yellow, .orange],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+
+            Text("Unlock Premium")
+                .font(.largeTitle)
+                .fontWeight(.bold)
+
+            Text("Get unlimited access to all features")
+                .font(.subheadline)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .padding(.top, 32)
+    }
+    
+    private var featuresListSection: some View {
+        VStack(spacing: 16) {
+            ForEach(premiumFeatures, id: \.displayName) { feature in
+                FeatureRow(feature: feature)
+            }
+        }
+        .padding(.horizontal)
+    }
 
     private func purchaseProduct(_ product: Product) async {
         isPurchasing = true
@@ -299,16 +318,37 @@ struct SubscriptionCard: View {
                     Spacer()
 
                     VStack(alignment: .trailing, spacing: 4) {
-                        Text(product.displayPrice)
-                            .font(.title2)
-                            .fontWeight(.bold)
-                            .foregroundStyle(
-                                LinearGradient(
-                                    colors: [.yellow, .orange],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
+                        // Show discounted price if promo code is applied
+                        if let priceInfo = store.calculateFinalPrice(for: product), priceInfo.discount > 0 {
+                            VStack(alignment: .trailing, spacing: 2) {
+                                Text(product.displayPrice)
+                                    .font(.caption)
+                                    .strikethrough()
+                                    .foregroundColor(.secondary)
+
+                                Text("$\(priceInfo.final as NSDecimalNumber)")
+                                    .font(.title2)
+                                    .fontWeight(.bold)
+                                    .foregroundStyle(
+                                        LinearGradient(
+                                            colors: [.green, .green.opacity(0.7)],
+                                            startPoint: .topLeading,
+                                            endPoint: .bottomTrailing
+                                        )
+                                    )
+                            }
+                        } else {
+                            Text(product.displayPrice)
+                                .font(.title2)
+                                .fontWeight(.bold)
+                                .foregroundStyle(
+                                    LinearGradient(
+                                        colors: [.yellow, .orange],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
                                 )
-                            )
+                        }
 
                         if product.id.contains("yearly") {
                             Text("Save 50%")
@@ -415,6 +455,163 @@ struct ErrorStateView: View {
             }
         }
         .padding()
+    }
+}
+
+// MARK: - Promo Code Section
+struct PromoCodeSection: View {
+    @Binding var promoCode: String
+    @Binding var showPromoInput: Bool
+    @ObservedObject var store: StoreManager
+    let userId: String
+    let selectedProductId: String?
+
+    var body: some View {
+        VStack(spacing: 12) {
+            // Toggle Button
+            Button(action: {
+                withAnimation {
+                    showPromoInput.toggle()
+                    if !showPromoInput {
+                        store.clearPromoCode()
+                        promoCode = ""
+                    }
+                }
+            }) {
+                HStack {
+                    Image(systemName: "giftcard.fill")
+                        .foregroundColor(.orange)
+                    Text("Have a promo code?")
+                        .font(.subheadline)
+                        .fontWeight(.medium)
+                    Spacer()
+                    Image(systemName: showPromoInput ? "chevron.up" : "chevron.down")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+                .padding()
+                .background(Color(UIColor.tertiarySystemBackground))
+                .cornerRadius(12)
+            }
+            .buttonStyle(.plain)
+
+            // Promo Code Input
+            if showPromoInput {
+                VStack(spacing: 12) {
+                    HStack(spacing: 12) {
+                        TextField("Enter promo code", text: $promoCode)
+                            .textInputAutocapitalization(.characters)
+                            .font(.body)
+                            .padding()
+                            .background(Color(UIColor.secondarySystemBackground))
+                            .cornerRadius(12)
+                            .onChange(of: promoCode) { _, newValue in
+                                // Auto-uppercase
+                                promoCode = newValue.uppercased()
+                            }
+
+                        Button(action: {
+                            Task {
+                                let productType = selectedProductId?.contains("monthly") == true ? "premium_monthly" : "premium_yearly"
+                                await store.validatePromoCode(promoCode, userId: userId, productType: productType)
+                            }
+                        }) {
+                            Group {
+                                switch store.promoCodeValidationState {
+                                case .validating:
+                                    ProgressView()
+                                        .progressViewStyle(CircularProgressViewStyle())
+                                case .valid:
+                                    Image(systemName: "checkmark")
+                                        .foregroundColor(.green)
+                                default:
+                                    Text("Apply")
+                                        .fontWeight(.semibold)
+                                }
+                            }
+                            .frame(width: 70)
+                            .padding(.vertical, 12)
+                            .padding(.horizontal, 16)
+                            .background(
+                                LinearGradient(
+                                    colors: [.yellow, .orange],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .foregroundColor(.white)
+                            .cornerRadius(12)
+                        }
+                        .disabled(promoCode.isEmpty || store.promoCodeValidationState == .validating)
+                    }
+
+                    // Validation Feedback
+                    switch store.promoCodeValidationState {
+                    case .valid(let details):
+                        HStack {
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundColor(.green)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Promo code applied!")
+                                    .font(.subheadline)
+                                    .fontWeight(.semibold)
+                                    .foregroundColor(.green)
+                                if let description = details.description {
+                                    Text(description)
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                }
+                                Text(discountText(for: details))
+                                    .font(.caption)
+                                    .fontWeight(.medium)
+                                    .foregroundColor(.orange)
+                            }
+                            Spacer()
+                            Button(action: {
+                                store.clearPromoCode()
+                                promoCode = ""
+                            }) {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                        .padding()
+                        .background(Color.green.opacity(0.1))
+                        .cornerRadius(12)
+
+                    case .invalid(let message):
+                        HStack {
+                            Image(systemName: "exclamationmark.circle.fill")
+                                .foregroundColor(.red)
+                            Text(message)
+                                .font(.subheadline)
+                                .foregroundColor(.red)
+                            Spacer()
+                        }
+                        .padding()
+                        .background(Color.red.opacity(0.1))
+                        .cornerRadius(12)
+
+                    default:
+                        EmptyView()
+                    }
+                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+    }
+
+    private func discountText(for details: StoreManager.PromoCodeDetails) -> String {
+        switch details.discountType {
+        case "percentage":
+            return "\(Int(details.discountValue))% off"
+        case "fixed_amount":
+            return "$\(String(format: "%.2f", details.discountValue)) off"
+        case "free_period":
+            return "Free trial period"
+        default:
+            return "Discount applied"
+        }
     }
 }
 

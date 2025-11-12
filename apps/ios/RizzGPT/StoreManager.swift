@@ -18,6 +18,57 @@ class StoreManager: ObservableObject {
     @Published var isPremium: Bool = false
     @Published var loadingState: LoadingState = .idle
 
+    // Promo Code Properties
+    @Published var appliedPromoCode: PromoCodeDetails?
+    @Published var promoCodeValidationState: PromoCodeValidationState = .idle
+
+    enum PromoCodeValidationState: Equatable {
+        case idle
+        case validating
+        case valid(PromoCodeDetails)
+        case invalid(String)
+        
+        static func == (lhs: PromoCodeValidationState, rhs: PromoCodeValidationState) -> Bool {
+            switch (lhs, rhs) {
+            case (.idle, .idle), (.validating, .validating):
+                return true
+            case (.valid(let lhsDetails), .valid(let rhsDetails)):
+                return lhsDetails == rhsDetails
+            case (.invalid(let lhsMsg), .invalid(let rhsMsg)):
+                return lhsMsg == rhsMsg
+            default:
+                return false
+            }
+        }
+    }
+
+    struct PromoCodeDetails: Equatable {
+        let code: String
+        let promoCodeId: String
+        let discountType: String
+        let discountValue: Double
+        let description: String?
+
+        func calculateDiscount(for price: Decimal) -> (discountAmount: Decimal, finalPrice: Decimal) {
+            let priceDouble = NSDecimalNumber(decimal: price).doubleValue
+            var discountAmount: Double = 0
+
+            switch discountType {
+            case "percentage":
+                discountAmount = priceDouble * (discountValue / 100.0)
+            case "fixed_amount":
+                discountAmount = min(discountValue, priceDouble)
+            case "free_period":
+                discountAmount = priceDouble
+            default:
+                discountAmount = 0
+            }
+
+            let finalPrice = max(priceDouble - discountAmount, 0)
+            return (Decimal(discountAmount), Decimal(finalPrice))
+        }
+    }
+
     enum LoadingState {
         case idle
         case loading
@@ -209,6 +260,63 @@ class StoreManager: ObservableObject {
         @unknown default:
             return nil
         }
+    }
+
+    // MARK: - Promo Code Management
+
+    func validatePromoCode(_ code: String, userId: String, productType: String?) async {
+        guard !code.isEmpty else {
+            promoCodeValidationState = .invalid("Please enter a promo code")
+            return
+        }
+
+        promoCodeValidationState = .validating
+
+        do {
+            // Call Supabase validation function via API
+            let api = RizzGPTAPI()
+            let result = try await api.validatePromoCode(code: code, userId: userId, productType: productType)
+
+            if result.valid, let promoCodeId = result.promoCodeId,
+               let discountType = result.discountType,
+               let discountValue = result.discountValue {
+
+                let details = PromoCodeDetails(
+                    code: code.uppercased(),
+                    promoCodeId: promoCodeId,
+                    discountType: discountType,
+                    discountValue: discountValue,
+                    description: result.description
+                )
+
+                appliedPromoCode = details
+                promoCodeValidationState = .valid(details)
+            } else {
+                let errorMessage = result.message ?? "Invalid promo code"
+                appliedPromoCode = nil
+                promoCodeValidationState = .invalid(errorMessage)
+            }
+        } catch {
+            appliedPromoCode = nil
+            promoCodeValidationState = .invalid("Failed to validate promo code. Please try again.")
+            print("❌ Promo code validation error: \(error)")
+        }
+    }
+
+    func clearPromoCode() {
+        appliedPromoCode = nil
+        promoCodeValidationState = .idle
+    }
+
+    func calculateFinalPrice(for product: Product) -> (original: Decimal, discount: Decimal, final: Decimal)? {
+        guard let price = Decimal(string: product.price.description) else { return nil }
+
+        if let promo = appliedPromoCode {
+            let (discount, final) = promo.calculateDiscount(for: price)
+            return (price, discount, final)
+        }
+
+        return (price, 0, price)
     }
 }
 

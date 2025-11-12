@@ -17,6 +17,8 @@ ALTER TABLE public.app_usage ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.feedback ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.referrals ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.subscription_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.promo_codes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.promo_code_redemptions ENABLE ROW LEVEL SECURITY;
 
 -- ============================================================================
 -- USERS TABLE POLICIES
@@ -265,6 +267,49 @@ CREATE POLICY "Service role can create subscription events"
 -- Service role can update subscription events
 CREATE POLICY "Service role can update subscription events"
     ON public.subscription_events FOR UPDATE
+    USING (auth.jwt()->>'role' = 'service_role');
+
+-- ============================================================================
+-- PROMO CODES TABLE POLICIES
+-- ============================================================================
+
+-- Anyone authenticated can view active promo codes (for validation)
+CREATE POLICY "Authenticated users can view active promo codes"
+    ON public.promo_codes FOR SELECT
+    USING (auth.uid() IS NOT NULL AND status = 'active');
+
+-- Service role can create promo codes (admin function)
+CREATE POLICY "Service role can create promo codes"
+    ON public.promo_codes FOR INSERT
+    WITH CHECK (auth.jwt()->>'role' = 'service_role');
+
+-- Service role can update promo codes (admin function)
+CREATE POLICY "Service role can update promo codes"
+    ON public.promo_codes FOR UPDATE
+    USING (auth.jwt()->>'role' = 'service_role');
+
+-- Service role can delete promo codes (admin function)
+CREATE POLICY "Service role can delete promo codes"
+    ON public.promo_codes FOR DELETE
+    USING (auth.jwt()->>'role' = 'service_role');
+
+-- ============================================================================
+-- PROMO CODE REDEMPTIONS TABLE POLICIES
+-- ============================================================================
+
+-- Users can view their own redemptions
+CREATE POLICY "Users can view own promo redemptions"
+    ON public.promo_code_redemptions FOR SELECT
+    USING (auth.uid() = user_id);
+
+-- Service role can create redemptions (during purchase flow)
+CREATE POLICY "Service role can create promo redemptions"
+    ON public.promo_code_redemptions FOR INSERT
+    WITH CHECK (auth.jwt()->>'role' = 'service_role');
+
+-- Service role can view all redemptions (for analytics)
+CREATE POLICY "Service role can view all promo redemptions"
+    ON public.promo_code_redemptions FOR SELECT
     USING (auth.jwt()->>'role' = 'service_role');
 
 -- ============================================================================

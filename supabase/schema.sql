@@ -285,6 +285,8 @@ CREATE TABLE IF NOT EXISTS public.subscription_events (
     expires_at TIMESTAMPTZ,
     is_trial BOOLEAN DEFAULT false,
     price_usd DECIMAL(10,2),
+    promo_code_id UUID REFERENCES public.promo_codes(id),
+    discount_applied DECIMAL(10,2),
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
@@ -292,6 +294,51 @@ CREATE TABLE IF NOT EXISTS public.subscription_events (
 CREATE INDEX idx_subscription_events_user_id ON public.subscription_events(user_id);
 CREATE INDEX idx_subscription_events_type ON public.subscription_events(event_type);
 CREATE INDEX idx_subscription_events_created_at ON public.subscription_events(created_at DESC);
+
+-- ============================================================================
+-- PROMO CODES TABLE
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS public.promo_codes (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    code TEXT UNIQUE NOT NULL,
+    description TEXT, -- 'Family discount', 'Friend special', etc.
+    discount_type TEXT NOT NULL CHECK (discount_type IN ('percentage', 'fixed_amount', 'free_period')),
+    discount_value DECIMAL(10,2) NOT NULL, -- 50 for 50%, or dollar amount, or number of days
+    max_uses INTEGER, -- NULL means unlimited
+    current_uses INTEGER DEFAULT 0,
+    valid_from TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    valid_until TIMESTAMPTZ NOT NULL,
+    applicable_products TEXT[], -- ['premium_monthly', 'premium_yearly'] or NULL for all
+    status TEXT DEFAULT 'active' CHECK (status IN ('active', 'inactive', 'expired')),
+    created_by TEXT, -- Admin identifier
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Indexes for promo_codes table
+CREATE INDEX idx_promo_codes_code ON public.promo_codes(code);
+CREATE INDEX idx_promo_codes_status ON public.promo_codes(status);
+CREATE INDEX idx_promo_codes_valid_dates ON public.promo_codes(valid_from, valid_until);
+
+-- ============================================================================
+-- PROMO CODE REDEMPTIONS TABLE
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS public.promo_code_redemptions (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+    promo_code_id UUID NOT NULL REFERENCES public.promo_codes(id) ON DELETE CASCADE,
+    subscription_event_id UUID REFERENCES public.subscription_events(id),
+    discount_amount DECIMAL(10,2) NOT NULL,
+    original_price DECIMAL(10,2),
+    final_price DECIMAL(10,2),
+    product_type TEXT, -- 'premium_monthly', 'premium_yearly'
+    redeemed_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Indexes for promo_code_redemptions table
+CREATE INDEX idx_promo_redemptions_user_id ON public.promo_code_redemptions(user_id);
+CREATE INDEX idx_promo_redemptions_promo_code_id ON public.promo_code_redemptions(promo_code_id);
+CREATE INDEX idx_promo_redemptions_redeemed_at ON public.promo_code_redemptions(redeemed_at DESC);
 
 -- ============================================================================
 -- TRIGGERS FOR UPDATED_AT
@@ -317,6 +364,9 @@ CREATE TRIGGER update_conversations_updated_at BEFORE UPDATE ON public.conversat
     FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 
 CREATE TRIGGER update_strategies_updated_at BEFORE UPDATE ON public.dating_strategies
+    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+CREATE TRIGGER update_promo_codes_updated_at BEFORE UPDATE ON public.promo_codes
     FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 
 -- ============================================================================
@@ -527,6 +577,171 @@ END;
 $$ LANGUAGE plpgsql;
 
 -- ============================================================================
+-- FUNCTION: Validate promo code
+-- ============================================================================
+CREATE OR REPLACE FUNCTION validate_promo_code(
+    promo_code_text TEXT,
+    user_uuid UUID,
+    product_type_param TEXT DEFAULT NULL
+)
+RETURNS JSONB AS $$
+DECLARE
+    promo_record RECORD;
+    user_redemptions_count INTEGER;
+    result JSONB;
+BEGIN
+    -- Find the promo code
+    SELECT * INTO promo_record
+    FROM public.promo_codes
+    WHERE code = UPPER(promo_code_text)
+    AND status = 'active';
+
+    -- Check if code exists
+    IF NOT FOUND THEN
+        RETURN jsonb_build_object(
+            'valid', false,
+            'error', 'invalid_code',
+            'message', 'This promo code is not valid'
+        );
+    END IF;
+
+    -- Check if code is expired
+    IF NOW() < promo_record.valid_from OR NOW() > promo_record.valid_until THEN
+        RETURN jsonb_build_object(
+            'valid', false,
+            'error', 'expired',
+            'message', 'This promo code has expired'
+        );
+    END IF;
+
+    -- Check if max uses reached
+    IF promo_record.max_uses IS NOT NULL AND promo_record.current_uses >= promo_record.max_uses THEN
+        RETURN jsonb_build_object(
+            'valid', false,
+            'error', 'max_uses_reached',
+            'message', 'This promo code has reached its maximum number of uses'
+        );
+    END IF;
+
+    -- Check if product type is applicable
+    IF promo_record.applicable_products IS NOT NULL AND product_type_param IS NOT NULL THEN
+        IF NOT (product_type_param = ANY(promo_record.applicable_products)) THEN
+            RETURN jsonb_build_object(
+                'valid', false,
+                'error', 'not_applicable',
+                'message', 'This promo code is not valid for the selected subscription'
+            );
+        END IF;
+    END IF;
+
+    -- Check if user has already used this code (one use per user)
+    SELECT COUNT(*) INTO user_redemptions_count
+    FROM public.promo_code_redemptions
+    WHERE user_id = user_uuid AND promo_code_id = promo_record.id;
+
+    IF user_redemptions_count > 0 THEN
+        RETURN jsonb_build_object(
+            'valid', false,
+            'error', 'already_used',
+            'message', 'You have already used this promo code'
+        );
+    END IF;
+
+    -- Code is valid
+    RETURN jsonb_build_object(
+        'valid', true,
+        'promo_code_id', promo_record.id,
+        'discount_type', promo_record.discount_type,
+        'discount_value', promo_record.discount_value,
+        'description', promo_record.description
+    );
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
+-- FUNCTION: Apply promo code discount
+-- ============================================================================
+CREATE OR REPLACE FUNCTION apply_promo_code_discount(
+    original_price_param DECIMAL(10,2),
+    discount_type_param TEXT,
+    discount_value_param DECIMAL(10,2)
+)
+RETURNS JSONB AS $$
+DECLARE
+    discount_amount DECIMAL(10,2);
+    final_price DECIMAL(10,2);
+BEGIN
+    IF discount_type_param = 'percentage' THEN
+        discount_amount := original_price_param * (discount_value_param / 100);
+        final_price := original_price_param - discount_amount;
+    ELSIF discount_type_param = 'fixed_amount' THEN
+        discount_amount := LEAST(discount_value_param, original_price_param);
+        final_price := original_price_param - discount_amount;
+    ELSIF discount_type_param = 'free_period' THEN
+        -- For free period, full discount (handled specially in app logic)
+        discount_amount := original_price_param;
+        final_price := 0;
+    ELSE
+        discount_amount := 0;
+        final_price := original_price_param;
+    END IF;
+
+    -- Ensure final price is not negative
+    final_price := GREATEST(final_price, 0);
+
+    RETURN jsonb_build_object(
+        'discount_amount', discount_amount,
+        'final_price', final_price,
+        'original_price', original_price_param
+    );
+END;
+$$ LANGUAGE plpgsql;
+
+-- ============================================================================
+-- FUNCTION: Redeem promo code
+-- ============================================================================
+CREATE OR REPLACE FUNCTION redeem_promo_code(
+    user_uuid UUID,
+    promo_code_id_param UUID,
+    subscription_event_id_param UUID,
+    discount_amount_param DECIMAL(10,2),
+    original_price_param DECIMAL(10,2),
+    final_price_param DECIMAL(10,2),
+    product_type_param TEXT
+)
+RETURNS UUID AS $$
+DECLARE
+    redemption_id UUID;
+BEGIN
+    -- Create redemption record
+    INSERT INTO public.promo_code_redemptions (
+        user_id,
+        promo_code_id,
+        subscription_event_id,
+        discount_amount,
+        original_price,
+        final_price,
+        product_type
+    ) VALUES (
+        user_uuid,
+        promo_code_id_param,
+        subscription_event_id_param,
+        discount_amount_param,
+        original_price_param,
+        final_price_param,
+        product_type_param
+    ) RETURNING id INTO redemption_id;
+
+    -- Increment usage count
+    UPDATE public.promo_codes
+    SET current_uses = current_uses + 1
+    WHERE id = promo_code_id_param;
+
+    RETURN redemption_id;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- ============================================================================
 -- COMMENTS
 -- ============================================================================
 
@@ -541,3 +756,5 @@ COMMENT ON TABLE public.app_usage IS 'App usage analytics and feature tracking';
 COMMENT ON TABLE public.feedback IS 'User feedback and bug reports';
 COMMENT ON TABLE public.referrals IS 'Referral program tracking';
 COMMENT ON TABLE public.subscription_events IS 'Subscription lifecycle event log';
+COMMENT ON TABLE public.promo_codes IS 'Promotional discount codes for subscriptions';
+COMMENT ON TABLE public.promo_code_redemptions IS 'Tracking of promo code usage by users';

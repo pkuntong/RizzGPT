@@ -273,6 +273,7 @@ enum APIError: LocalizedError {
     case missingAPIKey
     case invalidResponse
     case httpError(statusCode: Int)
+    case serverError(Int)
     case decodingError
 
     var errorDescription: String? {
@@ -283,6 +284,8 @@ enum APIError: LocalizedError {
             return "Received an invalid response from the server."
         case .httpError(let statusCode):
             return "HTTP error occurred with status code: \(statusCode)"
+        case .serverError(let code):
+            return "Server error: \(code)"
         case .decodingError:
             return "Failed to decode the response data."
         }
