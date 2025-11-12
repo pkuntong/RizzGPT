@@ -37,7 +37,7 @@ enum Config {
         }
 
         // Default to hardcoded value for backwards compatibility
-        return "https://sbhjbqbdtyyybiqsoxcr.supabase.co"
+        return "https://cmwqzqxhyfqlpxnhszpo.supabase.co"
     }
 
     static var supabaseAnonKey: String {
@@ -50,7 +50,7 @@ enum Config {
         }
 
         // Default to hardcoded value - anon public key
-        return "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNiaGpicWJkdHl5eWJpcXNveGNyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjAzNTU1NzYsImV4cCI6MjA3NTkzMTU3Nn0.9mZKtBtY_89QmFyekEjjjCPkgVjFrwXFQ28RWphm3vI"
+        return "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNtd3F6cXhoeWZxbHB4bmhzenBvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjI5NzE4MTMsImV4cCI6MjA3ODU0NzgxM30.gUvQwh0hck2VHi-GoRkQYiV0-GACjK68USNg9IT-rmA"
     }
 
     // MARK: - Feature Flags
