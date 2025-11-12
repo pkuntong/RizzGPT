@@ -1015,9 +1015,15 @@ class AuthService: ObservableObject {
     // MARK: - Subscription Status
 
     func checkSubscriptionStatus() -> Bool {
+        // First check StoreKit for active Apple subscriptions (includes promo codes!)
+        if StoreManager.shared.isPremium {
+            return true
+        }
+        
+        // Then check Supabase database for subscription status
         guard let user = currentUser else { return false }
 
-        // Check if user has active subscription
+        // Check if user has active subscription in database
         let isPremium = ["premium_monthly", "premium_yearly", "lifetime"].contains(user.subscriptionStatus)
 
         // Check if subscription hasn't expired
