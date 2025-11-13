@@ -301,12 +301,22 @@ CREATE POLICY "Users can insert own snapshots"
 -- SAMPLE DATA for Testing (Optional - Remove for Production)
 -- =====================================================
 
--- Uncomment to create test data:
+-- To create test data, first get your user ID:
+-- SELECT id, email FROM auth.users WHERE email = 'your@email.com';
+
+-- Then uncomment and replace YOUR_USER_ID_HERE with the actual UUID:
 -- INSERT INTO user_success_metrics (user_id, metric_type, baseline_value, current_value, week_number)
 -- VALUES
 --   ('YOUR_USER_ID_HERE', 'matches', 2, 6, 2),
 --   ('YOUR_USER_ID_HERE', 'responses', 1, 4, 2),
 --   ('YOUR_USER_ID_HERE', 'dates', 0, 1, 2);
+
+-- Example with real UUID (replace with your own):
+-- INSERT INTO user_success_metrics (user_id, metric_type, baseline_value, current_value, week_number)
+-- VALUES
+--   ('a5fdce86-a2e7-47fe-9ce9-91ea1b560387', 'matches', 2, 6, 2),
+--   ('a5fdce86-a2e7-47fe-9ce9-91ea1b560387', 'responses', 1, 4, 2),
+--   ('a5fdce86-a2e7-47fe-9ce9-91ea1b560387', 'dates', 0, 1, 2);
 
 -- =====================================================
 -- MIGRATION COMPLETE
