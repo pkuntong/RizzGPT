@@ -32,6 +32,7 @@ class SuccessTrackerViewModel: ObservableObject {
 
     @Published var isLoading = false
     @Published var errorMessage: String?
+    @Published var showTestimonialPrompt = false
 
     // MARK: - Dependencies
 
@@ -215,12 +216,36 @@ class SuccessTrackerViewModel: ObservableObject {
                 )
             }
 
+            // Check if should show testimonial prompt
+            if improvementPercentage >= 200 && shouldShowTestimonialPrompt() {
+                showTestimonialPrompt = true
+            }
+
             // Reload milestones
             milestones = try await databaseService.fetchSuccessMilestones()
 
         } catch {
             print("Error checking milestones: \(error)")
         }
+    }
+
+    private func shouldShowTestimonialPrompt() -> Bool {
+        // Don't show if user has declined
+        if UserDefaults.standard.bool(forKey: "hasDeclinedTestimonial") {
+            return false
+        }
+
+        // Check if reminder date has passed
+        if let reminderDate = UserDefaults.standard.object(forKey: "testimonialReminderDate") as? Date {
+            return Date() >= reminderDate
+        }
+
+        // Show if not prompted before
+        return !UserDefaults.standard.bool(forKey: "hasBeenPromptedForTestimonial")
+    }
+
+    func markTestimonialPromptShown() {
+        UserDefaults.standard.set(true, forKey: "hasBeenPromptedForTestimonial")
     }
 
     private func showCelebration() async {

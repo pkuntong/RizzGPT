@@ -71,6 +71,17 @@ struct SuccessTrackerView: View {
             .sheet(isPresented: $showShareSheet) {
                 ShareSuccessView(stats: viewModel.successStats)
             }
+            .sheet(isPresented: $viewModel.showTestimonialPrompt) {
+                TestimonialPromptView(
+                    improvementPercentage: Int(viewModel.improvementPercentage),
+                    onSubmit: {
+                        viewModel.markTestimonialPromptShown()
+                        Task {
+                            await DatabaseService.shared.trackFeatureUsageAnalytics(feature: "testimonial_prompted")
+                        }
+                    }
+                )
+            }
             .onAppear {
                 Task {
                     await viewModel.loadMetrics()
