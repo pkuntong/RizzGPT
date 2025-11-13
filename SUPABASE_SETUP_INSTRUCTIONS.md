@@ -37,32 +37,69 @@ You should see all 4 tables listed.
 
 ## Step 3: Test with Sample Data (Optional)
 
+⚠️ **This step is OPTIONAL!** The app will work without test data. Skip to "Next Steps" if you don't need to test.
+
 To test the success tracking with sample data for your own user account:
 
-1. Get your user ID by running:
+### **Step 3A: Get Your User ID**
+
+Run this (replace with your actual email):
 ```sql
-SELECT id, email FROM auth.users WHERE email = 'YOUR_EMAIL@example.com';
+SELECT id, email FROM auth.users WHERE email = 'paudcin@gmail.com';
 ```
 
-2. Insert baseline metrics:
+Copy the `id` (UUID) from the results. Example: `a5fdce86-a2e7-47fe-9ce9-91ea1b560387`
+
+### **Step 3B: Insert Test Metrics**
+
+**Replace BOTH instances of `YOUR_USER_ID` below with your actual UUID:**
+
 ```sql
--- Replace YOUR_USER_ID with the actual UUID from step 1
+-- Example: Replace YOUR_USER_ID with your UUID from Step 3A
 INSERT INTO user_success_metrics (user_id, metric_type, baseline_value, current_value, week_number)
 VALUES
-  ('YOUR_USER_ID', 'matches', 2, 6, 2),
-  ('YOUR_USER_ID', 'responses', 1, 4, 2),
-  ('YOUR_USER_ID', 'dates', 0, 1, 2),
-  ('YOUR_USER_ID', 'conversations', 3, 10, 2);
+  ('a5fdce86-a2e7-47fe-9ce9-91ea1b560387', 'matches', 2, 6, 2),
+  ('a5fdce86-a2e7-47fe-9ce9-91ea1b560387', 'responses', 1, 4, 2),
+  ('a5fdce86-a2e7-47fe-9ce9-91ea1b560387', 'dates', 0, 1, 2),
+  ('a5fdce86-a2e7-47fe-9ce9-91ea1b560387', 'conversations', 3, 10, 2);
 ```
 
-3. Test milestone detection:
+### **Step 3C: Test Milestone Detection**
+
+**Replace `YOUR_USER_ID` with your actual UUID:**
+
 ```sql
-SELECT * FROM check_and_award_milestones('YOUR_USER_ID');
+-- Example with your UUID
+SELECT * FROM check_and_award_milestones('a5fdce86-a2e7-47fe-9ce9-91ea1b560387');
 ```
 
-4. Verify milestones were created:
+### **Step 3D: Verify Milestones**
+
+**Replace `YOUR_USER_ID` with your actual UUID:**
+
 ```sql
-SELECT * FROM success_milestones WHERE user_id = 'YOUR_USER_ID';
+-- Example with your UUID
+SELECT * FROM success_milestones WHERE user_id = 'a5fdce86-a2e7-47fe-9ce9-91ea1b560387';
+```
+
+### **Alternative: Use auth.uid() Function**
+
+If you're logged into Supabase with the same account as in your app, you can use:
+
+```sql
+-- This automatically uses your logged-in user ID
+INSERT INTO user_success_metrics (user_id, metric_type, baseline_value, current_value, week_number)
+VALUES
+  (auth.uid(), 'matches', 2, 6, 2),
+  (auth.uid(), 'responses', 1, 4, 2),
+  (auth.uid(), 'dates', 0, 1, 2),
+  (auth.uid(), 'conversations', 3, 10, 2);
+
+-- Test milestones
+SELECT * FROM check_and_award_milestones(auth.uid());
+
+-- View milestones
+SELECT * FROM success_milestones WHERE user_id = auth.uid();
 ```
 
 ## What Was Created
