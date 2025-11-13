@@ -1039,6 +1039,304 @@ class DatabaseService: ObservableObject {
         }
     }
 
+    // MARK: - Success Tracking (Enhanced)
+
+    func fetchUserSuccessMetrics() async throws -> [UserSuccessMetric] {
+        guard let userId = authService.currentUser?.id else {
+            throw SupabaseError.notAuthenticated
+        }
+
+        do {
+            struct MetricResponse: Codable {
+                let id: UUID
+                let userId: UUID
+                let metricType: String
+                let baselineValue: Int
+                let currentValue: Int
+                let weekNumber: Int
+                let createdAt: Date
+                let updatedAt: Date
+
+                enum CodingKeys: String, CodingKey {
+                    case id
+                    case userId = "user_id"
+                    case metricType = "metric_type"
+                    case baselineValue = "baseline_value"
+                    case currentValue = "current_value"
+                    case weekNumber = "week_number"
+                    case createdAt = "created_at"
+                    case updatedAt = "updated_at"
+                }
+            }
+
+            let response: [MetricResponse] = try await client
+                .from("user_success_metrics")
+                .select()
+                .eq("user_id", value: userId.uuidString)
+                .order("created_at", ascending: false)
+                .execute()
+                .value
+
+            return response.map { UserSuccessMetric(
+                id: $0.id,
+                userId: $0.userId,
+                metricType: $0.metricType,
+                baselineValue: $0.baselineValue,
+                currentValue: $0.currentValue,
+                weekNumber: $0.weekNumber,
+                createdAt: $0.createdAt,
+                updatedAt: $0.updatedAt
+            )}
+        } catch {
+            print("Error fetching success metrics: \(error)")
+            throw SupabaseError.networkError(error)
+        }
+    }
+
+    func setBaselineMetrics(matches: Int, responses: Int, dates: Int, conversations: Int) async throws {
+        guard let userId = authService.currentUser?.id else {
+            throw SupabaseError.notAuthenticated
+        }
+
+        do {
+            struct MetricInsert: Codable {
+                let userId: String
+                let metricType: String
+                let baselineValue: Int
+                let currentValue: Int
+                let weekNumber: Int
+
+                enum CodingKeys: String, CodingKey {
+                    case userId = "user_id"
+                    case metricType = "metric_type"
+                    case baselineValue = "baseline_value"
+                    case currentValue = "current_value"
+                    case weekNumber = "week_number"
+                }
+            }
+
+            let metrics = [
+                MetricInsert(userId: userId.uuidString, metricType: "matches", baselineValue: matches, currentValue: matches, weekNumber: 1),
+                MetricInsert(userId: userId.uuidString, metricType: "responses", baselineValue: responses, currentValue: responses, weekNumber: 1),
+                MetricInsert(userId: userId.uuidString, metricType: "dates", baselineValue: dates, currentValue: dates, weekNumber: 1),
+                MetricInsert(userId: userId.uuidString, metricType: "conversations", baselineValue: conversations, currentValue: conversations, weekNumber: 1)
+            ]
+
+            try await client
+                .from("user_success_metrics")
+                .insert(metrics)
+                .execute()
+
+            print("✅ Baseline metrics set successfully")
+        } catch {
+            print("❌ Error setting baseline metrics: \(error)")
+            throw SupabaseError.networkError(error)
+        }
+    }
+
+    func updateCurrentMetrics(matches: Int, responses: Int, dates: Int, conversations: Int, week: Int) async throws {
+        guard let userId = authService.currentUser?.id else {
+            throw SupabaseError.notAuthenticated
+        }
+
+        do {
+            struct MetricUpdate: Codable {
+                let currentValue: Int
+                let weekNumber: Int
+                let updatedAt: String
+
+                enum CodingKeys: String, CodingKey {
+                    case currentValue = "current_value"
+                    case weekNumber = "week_number"
+                    case updatedAt = "updated_at"
+                }
+            }
+
+            let timestamp = ISO8601DateFormatter().string(from: Date())
+
+            // Update matches
+            try await client
+                .from("user_success_metrics")
+                .update(MetricUpdate(currentValue: matches, weekNumber: week, updatedAt: timestamp))
+                .eq("user_id", value: userId.uuidString)
+                .eq("metric_type", value: "matches")
+                .execute()
+
+            // Update responses
+            try await client
+                .from("user_success_metrics")
+                .update(MetricUpdate(currentValue: responses, weekNumber: week, updatedAt: timestamp))
+                .eq("user_id", value: userId.uuidString)
+                .eq("metric_type", value: "responses")
+                .execute()
+
+            // Update dates
+            try await client
+                .from("user_success_metrics")
+                .update(MetricUpdate(currentValue: dates, weekNumber: week, updatedAt: timestamp))
+                .eq("user_id", value: userId.uuidString)
+                .eq("metric_type", value: "dates")
+                .execute()
+
+            // Update conversations
+            try await client
+                .from("user_success_metrics")
+                .update(MetricUpdate(currentValue: conversations, weekNumber: week, updatedAt: timestamp))
+                .eq("user_id", value: userId.uuidString)
+                .eq("metric_type", value: "conversations")
+                .execute()
+
+            print("✅ Current metrics updated successfully")
+        } catch {
+            print("❌ Error updating current metrics: \(error)")
+            throw SupabaseError.networkError(error)
+        }
+    }
+
+    func fetchSuccessMilestones() async throws -> [UserSuccessMilestone] {
+        guard let userId = authService.currentUser?.id else {
+            throw SupabaseError.notAuthenticated
+        }
+
+        do {
+            let milestones: [UserSuccessMilestone] = try await client
+                .from("success_milestones")
+                .select()
+                .eq("user_id", value: userId.uuidString)
+                .order("achieved_at", ascending: false)
+                .execute()
+                .value
+
+            return milestones
+        } catch {
+            print("Error fetching milestones: \(error)")
+            return []
+        }
+    }
+
+    func recordMilestone(type: String, improvementPercentage: Double, baseline: Int, current: Int) async throws {
+        guard let userId = authService.currentUser?.id else {
+            throw SupabaseError.notAuthenticated
+        }
+
+        do {
+            struct MilestoneInsert: Codable {
+                let userId: String
+                let milestoneType: String
+                let improvementPercentage: Double
+                let baselineValue: Int
+                let currentValue: Int
+                let achievedAt: String
+
+                enum CodingKeys: String, CodingKey {
+                    case userId = "user_id"
+                    case milestoneType = "milestone_type"
+                    case improvementPercentage = "improvement_percentage"
+                    case baselineValue = "baseline_value"
+                    case currentValue = "current_value"
+                    case achievedAt = "achieved_at"
+                }
+            }
+
+            let milestone = MilestoneInsert(
+                userId: userId.uuidString,
+                milestoneType: type,
+                improvementPercentage: improvementPercentage,
+                baselineValue: baseline,
+                currentValue: current,
+                achievedAt: ISO8601DateFormatter().string(from: Date())
+            )
+
+            try await client
+                .from("success_milestones")
+                .insert([milestone])
+                .execute()
+
+            print("✅ Milestone '\(type)' recorded successfully")
+        } catch {
+            print("❌ Error recording milestone: \(error)")
+            throw SupabaseError.networkError(error)
+        }
+    }
+
+    func trackFeatureUsageAnalytics(feature: String) async {
+        guard let userId = authService.currentUser?.id else { return }
+
+        do {
+            // Call the increment function
+            try await client
+                .rpc("increment_feature_usage", params: [
+                    "p_user_id": userId.uuidString,
+                    "p_feature_name": feature
+                ])
+                .execute()
+
+            print("✅ Feature usage tracked: \(feature)")
+        } catch {
+            print("⚠️ Failed to track feature usage: \(error)")
+        }
+    }
+
+    func fetchWeeklyProgress() async throws -> [WeeklyDataPoint] {
+        guard let userId = authService.currentUser?.id else {
+            throw SupabaseError.notAuthenticated
+        }
+
+        do {
+            struct WeeklySnapshot: Codable {
+                let weekNumber: Int
+                let matchesCount: Int
+                let responsesCount: Int
+                let datesCount: Int
+                let conversationsCount: Int
+
+                enum CodingKeys: String, CodingKey {
+                    case weekNumber = "week_number"
+                    case matchesCount = "matches_count"
+                    case responsesCount = "responses_count"
+                    case datesCount = "dates_count"
+                    case conversationsCount = "conversations_count"
+                }
+            }
+
+            let snapshots: [WeeklySnapshot] = try await client
+                .from("weekly_progress_snapshots")
+                .select()
+                .eq("user_id", value: userId.uuidString)
+                .order("week_number", ascending: true)
+                .execute()
+                .value
+
+            return snapshots.map { WeeklyDataPoint(
+                week: $0.weekNumber,
+                matchesCount: $0.matchesCount,
+                responsesCount: $0.responsesCount,
+                datesCount: $0.datesCount,
+                conversationsCount: $0.conversationsCount
+            )}
+        } catch {
+            print("Error fetching weekly progress: \(error)")
+            return []
+        }
+    }
+
+    func createWeeklySnapshot() async throws {
+        guard let userId = authService.currentUser?.id else {
+            throw SupabaseError.notAuthenticated
+        }
+
+        do {
+            try await client
+                .rpc("create_weekly_snapshot", params: ["p_user_id": userId.uuidString])
+                .execute()
+
+            print("✅ Weekly snapshot created")
+        } catch {
+            print("❌ Error creating weekly snapshot: \(error)")
+            throw SupabaseError.networkError(error)
+        }
+    }
+
     // MARK: - Data Loading
 
     private func loadUserData() async {

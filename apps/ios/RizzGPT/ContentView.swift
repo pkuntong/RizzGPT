@@ -118,11 +118,17 @@ struct MainTabView: View {
                 }
                 .tag(3)
 
+            SuccessTrackerView()
+                .tabItem {
+                    Label("Success", systemImage: "chart.line.uptrend.xyaxis")
+                }
+                .tag(4)
+
             DatingStrategyView(selectedTab: $selectedTab)
                 .tabItem {
                     Label("Strategy", systemImage: "lightbulb.fill")
                 }
-                .tag(4)
+                .tag(5)
         }
         .navigationViewStyle(.stack)  // Force stack style for all tabs on iPad
         .tint(Color.purple)
