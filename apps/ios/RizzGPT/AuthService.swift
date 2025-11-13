@@ -391,6 +391,10 @@ class AuthService: ObservableObject {
                         }
                     }
                 }
+
+                // Check for pending referral code and apply it
+                await applyPendingReferralCode()
+
                 return .success
             } else {
                 // Email confirmation is enabled - user needs to confirm email
@@ -1125,6 +1129,38 @@ class AuthService: ObservableObject {
     private func generateReferralCode() -> String {
         let letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
         return String((0..<8).map { _ in letters.randomElement()! })
+    }
+
+    // MARK: - Referral Code Handling
+
+    private func applyPendingReferralCode() async {
+        // Check if there's a pending referral code
+        guard let referralCode = UserDefaults.standard.string(forKey: "pendingReferralCode") else {
+            debugLog("ℹ️ No pending referral code found")
+            return
+        }
+
+        debugLog("🎁 Applying pending referral code: \(referralCode)")
+
+        do {
+            // Track the referral
+            try await DatabaseService.shared.trackReferral(code: referralCode, source: "app_share")
+
+            // Clear pending code
+            UserDefaults.standard.removeObject(forKey: "pendingReferralCode")
+            UserDefaults.standard.removeObject(forKey: "referralCodeReceivedAt")
+
+            debugLog("✅ Referral code applied successfully")
+
+            // Show success notification
+            await MainActor.run {
+                NotificationCenter.default.post(name: .showReferralSuccess, object: nil)
+            }
+        } catch {
+            debugLog("⚠️ Failed to apply referral code: \(error.localizedDescription)")
+            // Don't throw - we don't want signup to fail if referral tracking fails
+            // The code will remain in UserDefaults for retry later
+        }
     }
 }
 

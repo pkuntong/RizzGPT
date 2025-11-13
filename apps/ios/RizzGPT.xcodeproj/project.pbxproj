@@ -18,9 +18,22 @@
 		6C333FB92E9C89C900FA030B /* RizzGPT.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = RizzGPT.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		6CA8A5232EC69F720002F9DF /* Exceptions for "RizzGPT" folder in "RizzGPT" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 6C333FB82E9C89C900FA030B /* RizzGPT */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		6C333FBB2E9C89C900FA030B /* RizzGPT */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				6CA8A5232EC69F720002F9DF /* Exceptions for "RizzGPT" folder in "RizzGPT" target */,
+			);
 			path = RizzGPT;
 			sourceTree = "<group>";
 		};
@@ -292,6 +305,7 @@
 				ENABLE_RESOURCE_ACCESS_PHOTO_LIBRARY = NO;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = RizzGPT/Info.plist;
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "RizzGPT needs access to your photos to help you optimize your dating profile with AI-powered feedback.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
@@ -352,6 +366,7 @@
 				ENABLE_RESOURCE_ACCESS_PHOTO_LIBRARY = NO;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = RizzGPT/Info.plist;
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "RizzGPT needs access to your photos to help you optimize your dating profile with AI-powered feedback.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;

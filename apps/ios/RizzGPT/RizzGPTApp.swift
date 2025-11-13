@@ -12,20 +12,41 @@ struct RizzGPTApp: App {
     @StateObject private var authService = AuthService.shared
     @StateObject private var databaseService = DatabaseService.shared
     @StateObject private var realtimeService = RealtimeService.shared
+    @State private var showReferralBanner = false
+    @State private var referralCodeForBanner: String?
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
-                .environmentObject(authService)
-                .environmentObject(databaseService)
-                .environmentObject(realtimeService)
-                .onOpenURL { url in
-                    handleDeepLink(url)
+            ZStack {
+                ContentView()
+                    .environmentObject(authService)
+                    .environmentObject(databaseService)
+                    .environmentObject(realtimeService)
+                    .onOpenURL { url in
+                        handleDeepLink(url)
+                    }
+                    .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { userActivity in
+                        guard let url = userActivity.webpageURL else { return }
+                        handleDeepLink(url)
+                    }
+
+                // Referral banner overlay
+                if showReferralBanner, let code = referralCodeForBanner {
+                    VStack {
+                        ReferralBannerView(
+                            referralCode: code,
+                            isPresented: $showReferralBanner
+                        )
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                        Spacer()
+                    }
+                    .zIndex(999)
                 }
+            }
         }
     }
 
-    // Handle deep links (email confirmation, password reset, OAuth callbacks)
+    // Handle deep links (email confirmation, password reset, OAuth callbacks, referrals)
     private func handleDeepLink(_ url: URL) {
         debugLog("🔗 Deep link received: \(url.absoluteString)")
 
@@ -35,6 +56,27 @@ struct RizzGPTApp: App {
         }
 
         let queryItems = components.queryItems ?? []
+
+        // MARK: - Custom URL Scheme (rizzgpt://)
+
+        if url.scheme == "rizzgpt" {
+            handleCustomScheme(url)
+            return
+        }
+
+        // MARK: - Universal Links (https://www.rizzgpt.dev)
+
+        if url.host == "www.rizzgpt.dev" || url.host == "rizzgpt.dev" {
+            handleUniversalLink(url, queryItems: queryItems)
+            // Also check for OAuth/auth callbacks on our domain
+            if url.path.contains("/auth/callback") || url.path.contains("callback") {
+                // Fall through to OAuth handling below
+            } else {
+                return
+            }
+        }
+
+        // MARK: - OAuth Callback
 
         // Check for OAuth callback (Google, etc.)
         // Example: paukuntong.rizzgpt://auth/callback?access_token=...&refresh_token=...
@@ -66,6 +108,8 @@ struct RizzGPTApp: App {
             }
             return
         }
+
+        // MARK: - Supabase Email Confirmation
 
         // Check if this is a Supabase email confirmation link
         // Example: https://sbhjbqbdtyyybiqsoxcr.supabase.co/auth/v1/verify?token=...&type=signup
@@ -99,4 +143,125 @@ struct RizzGPTApp: App {
             }
         }
     }
+
+    // MARK: - Custom Scheme Handler (rizzgpt://)
+
+    private func handleCustomScheme(_ url: URL) {
+        let action = url.host ?? ""
+
+        debugLog("📱 Custom scheme action: \(action)")
+
+        switch action {
+        case "success":
+            // Navigate to Success Tracker tab
+            NotificationCenter.default.post(name: .navigateToTab, object: 3)
+
+        case "referral":
+            // Navigate to Profile tab (where referral view is)
+            NotificationCenter.default.post(name: .navigateToTab, object: 1)
+
+        case "profile":
+            // Navigate to Profile tab
+            NotificationCenter.default.post(name: .navigateToTab, object: 1)
+
+        case "home":
+            // Navigate to Chat tab
+            NotificationCenter.default.post(name: .navigateToTab, object: 0)
+
+        default:
+            debugLog("⚠️ Unknown custom scheme action: \(action)")
+        }
+    }
+
+    // MARK: - Universal Link Handler (https://www.rizzgpt.dev)
+
+    private func handleUniversalLink(_ url: URL, queryItems: [URLQueryItem]) {
+        debugLog("🌐 Universal link detected")
+
+        // MARK: Check for referral code
+        if let refCode = queryItems.first(where: { $0.name == "ref" })?.value {
+            handleReferralCode(refCode)
+        }
+
+        // MARK: Check for UTM parameters (analytics)
+        if let utmSource = queryItems.first(where: { $0.name == "utm_source" })?.value {
+            trackCampaignSource(utmSource)
+        }
+
+        // MARK: Handle path-based navigation
+        switch url.path {
+        case "/referral":
+            NotificationCenter.default.post(name: .navigateToTab, object: 1)
+
+        case "/success":
+            NotificationCenter.default.post(name: .navigateToTab, object: 3)
+
+        default:
+            break
+        }
+    }
+
+    // MARK: - Referral Code Handler
+
+    private func handleReferralCode(_ code: String) {
+        debugLog("🎁 Referral code detected: \(code)")
+
+        // Store code for later (after user signs up)
+        UserDefaults.standard.set(code, forKey: "pendingReferralCode")
+        UserDefaults.standard.set(Date(), forKey: "referralCodeReceivedAt")
+
+        // If user is not authenticated, show referral banner
+        if authService.currentUser == nil {
+            DispatchQueue.main.async {
+                self.referralCodeForBanner = code
+                withAnimation(.spring()) {
+                    self.showReferralBanner = true
+                }
+            }
+
+            // Auto-hide banner after 10 seconds
+            DispatchQueue.main.asyncAfter(deadline: .now() + 10) {
+                withAnimation(.spring()) {
+                    self.showReferralBanner = false
+                }
+            }
+        } else {
+            // User is already logged in, apply referral now
+            Task {
+                do {
+                    try await databaseService.trackReferral(code: code)
+                    debugLog("✅ Referral tracked successfully")
+
+                    // Clear pending code
+                    UserDefaults.standard.removeObject(forKey: "pendingReferralCode")
+
+                    // Show success notification
+                    await MainActor.run {
+                        NotificationCenter.default.post(name: .showReferralSuccess, object: nil)
+                    }
+                } catch {
+                    debugLog("⚠️ Failed to track referral: \(error)")
+                }
+            }
+        }
+    }
+
+    // MARK: - Campaign Attribution
+
+    private func trackCampaignSource(_ source: String) {
+        debugLog("📊 Campaign source: \(source)")
+
+        UserDefaults.standard.set(source, forKey: "campaignSource")
+        UserDefaults.standard.set(Date(), forKey: "campaignSourceReceivedAt")
+
+        // TODO: Send to analytics service
+        // await analytics.track("campaign_click", properties: ["source": source])
+    }
+}
+
+// MARK: - Notification Names
+
+extension Notification.Name {
+    static let navigateToTab = Notification.Name("navigateToTab")
+    static let showReferralSuccess = Notification.Name("showReferralSuccess")
 }

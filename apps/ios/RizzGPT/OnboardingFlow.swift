@@ -15,7 +15,7 @@ struct OnboardingFlow: View {
     @State private var selectedGoal: DatingGoal = .notSure
     @State private var showValidationError = false
 
-    private let totalPages = 5 // Welcome + 3 Features + Signup
+    private let totalPages = 6 // Welcome + 3 Features + Testimonials + Signup
 
     var body: some View {
         ZStack {
@@ -81,7 +81,11 @@ struct OnboardingFlow: View {
                 )
                 .tag(3)
 
-                // Page 4: Sign Up
+                // Page 4: Testimonials
+                TestimonialCarouselView()
+                    .tag(4)
+
+                // Page 5: Sign Up
                 SignUpScreen(
                     name: $name,
                     age: $age,
@@ -89,7 +93,7 @@ struct OnboardingFlow: View {
                     showValidationError: $showValidationError,
                     onComplete: handleSignUp
                 )
-                .tag(4)
+                .tag(5)
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
             .animation(.easeInOut, value: currentPage)

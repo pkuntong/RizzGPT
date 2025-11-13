@@ -202,6 +202,13 @@ extension ConversationStarterView {
                 PaywallView()
             }
     }
+
+    // MARK: - Helper Methods
+
+    private func addWatermark(to text: String) -> String {
+        // Add subtle watermark for viral attribution (free users only)
+        return text + "\n\n💬 via RizzGPT"
+    }
 }
 
 // MARK: - Input Form Section
@@ -407,7 +414,15 @@ struct OpenerCard: View {
             // Actions
             HStack(spacing: 16) {
                 Button(action: {
-                    UIPasteboard.general.string = opener.text
+                    // Add watermark if user is not premium (for viral attribution)
+                    let textToCopy: String
+                    if authService.isPremium {
+                        textToCopy = opener.text
+                    } else {
+                        textToCopy = addWatermark(to: opener.text)
+                    }
+
+                    UIPasteboard.general.string = textToCopy
                     withAnimation {
                         showCopiedAlert = true
                     }

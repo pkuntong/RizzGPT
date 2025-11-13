@@ -1371,4 +1371,183 @@ class DatabaseService: ObservableObject {
         datingStrategy = nil
         successMetrics = []
     }
+
+    // MARK: - Referral System
+
+    func fetchReferralStats() async throws -> ReferralStats {
+        guard let userId = authService.currentUser?.id else {
+            throw SupabaseError.notAuthenticated
+        }
+
+        struct StatsResponse: Codable {
+            let referralCode: String?
+            let totalReferrals: Int
+            let convertedReferrals: Int
+            let pendingReferrals: Int
+            let totalRewards: Int
+            let pendingRewardDays: Int
+
+            enum CodingKeys: String, CodingKey {
+                case referralCode = "referral_code"
+                case totalReferrals = "total_referrals"
+                case convertedReferrals = "converted_referrals"
+                case pendingReferrals = "pending_referrals"
+                case totalRewards = "total_rewards"
+                case pendingRewardDays = "pending_reward_days"
+            }
+        }
+
+        do {
+            let response = try await client
+                .rpc("get_referral_stats", params: ["p_user_id": userId.uuidString])
+                .execute()
+
+            // Parse the JSON response
+            let jsonData = try JSONSerialization.data(withJSONObject: response.underlyingResponse)
+            let stats = try JSONDecoder().decode(StatsResponse.self, from: jsonData)
+
+            return ReferralStats(
+                code: stats.referralCode ?? "",
+                totalReferrals: stats.totalReferrals,
+                convertedReferrals: stats.convertedReferrals,
+                pendingRewardDays: stats.pendingRewardDays
+            )
+        } catch {
+            print("Error fetching referral stats: \(error)")
+            throw SupabaseError.networkError(error)
+        }
+    }
+
+    func fetchReferralHistory() async throws -> [ReferralItem] {
+        guard let userId = authService.currentUser?.id else {
+            throw SupabaseError.notAuthenticated
+        }
+
+        struct ReferralItemResponse: Codable {
+            let id: UUID
+            let signupAt: Date
+            let isConverted: Bool
+
+            enum CodingKeys: String, CodingKey {
+                case id
+                case signupAt = "signup_at"
+                case isConverted = "is_converted"
+            }
+        }
+
+        do {
+            let response: [ReferralItemResponse] = try await client
+                .from("referrals")
+                .select()
+                .eq("referrer_user_id", value: userId.uuidString)
+                .order("signup_at", ascending: false)
+                .limit(10)
+                .execute()
+                .value
+
+            return response.map { item in
+                ReferralItem(
+                    id: item.id,
+                    signupAt: item.signupAt,
+                    isConverted: item.isConverted
+                )
+            }
+        } catch {
+            print("Error fetching referral history: \(error)")
+            throw SupabaseError.networkError(error)
+        }
+    }
+
+    func fetchPendingRewards() async throws -> [ReferralReward] {
+        guard let userId = authService.currentUser?.id else {
+            throw SupabaseError.notAuthenticated
+        }
+
+        struct ReferralRewardResponse: Codable {
+            let id: UUID
+            let rewardType: String
+            let rewardValue: Int
+            let expiresAt: Date?
+
+            enum CodingKeys: String, CodingKey {
+                case id
+                case rewardType = "reward_type"
+                case rewardValue = "reward_value"
+                case expiresAt = "expires_at"
+            }
+        }
+
+        do {
+            let response: [ReferralRewardResponse] = try await client
+                .from("referral_rewards")
+                .select()
+                .eq("user_id", value: userId.uuidString)
+                .eq("reward_applied", value: false)
+                .execute()
+                .value
+
+            return response.map { reward in
+                ReferralReward(
+                    id: reward.id,
+                    rewardType: reward.rewardType,
+                    rewardValue: reward.rewardValue,
+                    expiresAt: reward.expiresAt
+                )
+            }
+        } catch {
+            print("Error fetching pending rewards: \(error)")
+            throw SupabaseError.networkError(error)
+        }
+    }
+
+    func applyReferralReward(_ rewardId: UUID) async throws {
+        do {
+            try await client
+                .rpc("apply_referral_reward", params: ["p_reward_id": rewardId.uuidString])
+                .execute()
+
+            // TODO: Integrate with RevenueCat to actually extend subscription
+            // Example: await StoreManager.shared.extendSubscription(days: rewardValue)
+
+            print("✅ Referral reward applied: \(rewardId)")
+        } catch {
+            print("⚠️ Error applying referral reward: \(error)")
+            throw SupabaseError.networkError(error)
+        }
+    }
+
+    func trackReferral(code: String, source: String = "app_share") async throws {
+        guard let userId = authService.currentUser?.id else {
+            throw SupabaseError.notAuthenticated
+        }
+
+        do {
+            try await client
+                .rpc("track_referral", params: [
+                    "p_referral_code": code,
+                    "p_referred_user_id": userId.uuidString,
+                    "p_source": source,
+                    "p_platform": "ios"
+                ])
+                .execute()
+
+            print("✅ Referral tracked with code: \(code)")
+        } catch {
+            print("⚠️ Error tracking referral: \(error)")
+            throw SupabaseError.networkError(error)
+        }
+    }
+
+    func markReferralConverted(_ referralId: UUID) async throws {
+        do {
+            try await client
+                .rpc("mark_referral_converted", params: ["p_referral_id": referralId.uuidString])
+                .execute()
+
+            print("✅ Referral marked as converted: \(referralId)")
+        } catch {
+            print("⚠️ Error marking referral as converted: \(error)")
+            throw SupabaseError.networkError(error)
+        }
+    }
 }
