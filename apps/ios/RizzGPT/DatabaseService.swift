@@ -1398,13 +1398,10 @@ class DatabaseService: ObservableObject {
         }
 
         do {
-            let response = try await client
+            let stats: StatsResponse = try await client
                 .rpc("get_referral_stats", params: ["p_user_id": userId.uuidString])
                 .execute()
-
-            // Parse the JSON response
-            let jsonData = try JSONSerialization.data(withJSONObject: response.underlyingResponse)
-            let stats = try JSONDecoder().decode(StatsResponse.self, from: jsonData)
+                .value
 
             return ReferralStats(
                 code: stats.referralCode ?? "",
