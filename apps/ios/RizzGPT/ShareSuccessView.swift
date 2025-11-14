@@ -334,7 +334,7 @@ struct ShareButton: View {
 // MARK: - Preview
 
 #Preview {
-    let previewStats = SuccessStats(
+    ShareSuccessView(stats: SuccessStats(
         improvementPercentage: 300,
         beforeMatches: 2,
         afterMatches: 8,
@@ -343,7 +343,5 @@ struct ShareButton: View {
         beforeDates: 0,
         afterDates: 3,
         weekNumber: 4
-    )
-    
-    return ShareSuccessView(stats: previewStats)
+    ))
 }

@@ -60,7 +60,7 @@ struct SettingsView: View {
                             }
                         }
                     }
-                    .onChange(of: biometricsEnabled) { newValue in
+                    .onChange(of: biometricsEnabled) { _, newValue in
                         handleBiometricToggle(enabled: newValue)
                     }
                 } else {
