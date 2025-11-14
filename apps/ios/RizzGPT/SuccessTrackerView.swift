@@ -10,6 +10,7 @@ import Charts
 
 struct SuccessTrackerView: View {
     @StateObject private var viewModel = SuccessTrackerViewModel()
+    @EnvironmentObject var analytics: AnalyticsService
     @State private var showBaselineSetup = false
     @State private var showShareSheet = false
     @State private var showUpdateMetrics = false
@@ -82,8 +83,10 @@ struct SuccessTrackerView: View {
                     }
                 )
             }
+            .withBetaFeedback(screen: "SuccessTracker")
             .onAppear {
                 Task {
+                    await analytics.trackScreen("SuccessTracker")
                     await viewModel.loadMetrics()
                 }
             }
@@ -307,7 +310,15 @@ struct SuccessTrackerView: View {
             }
 
             if viewModel.improvementPercentage >= 100 {
-                Button(action: { showShareSheet = true }) {
+                Button(action: {
+                    Task {
+                        await analytics.track(.successCardShared, category: .viralLoop, properties: [
+                            "improvement_percentage": Int(viewModel.improvementPercentage),
+                            "trigger": "success_card_button"
+                        ])
+                    }
+                    showShareSheet = true
+                }) {
                     HStack {
                         Image(systemName: "square.and.arrow.up")
                         Text("Share My Success Story")

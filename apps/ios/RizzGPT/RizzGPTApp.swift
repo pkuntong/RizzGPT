@@ -12,8 +12,16 @@ struct RizzGPTApp: App {
     @StateObject private var authService = AuthService.shared
     @StateObject private var databaseService = DatabaseService.shared
     @StateObject private var realtimeService = RealtimeService.shared
+    @StateObject private var analyticsService = AnalyticsService.shared
     @State private var showReferralBanner = false
     @State private var referralCodeForBanner: String?
+
+    init() {
+        // Start analytics session on app launch
+        Task { @MainActor in
+            AnalyticsService.shared.startNewSession()
+        }
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -22,6 +30,7 @@ struct RizzGPTApp: App {
                     .environmentObject(authService)
                     .environmentObject(databaseService)
                     .environmentObject(realtimeService)
+                    .environmentObject(analyticsService)
                     .onOpenURL { url in
                         handleDeepLink(url)
                     }
@@ -41,6 +50,18 @@ struct RizzGPTApp: App {
                         Spacer()
                     }
                     .zIndex(999)
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
+                // App going to background - end session
+                Task {
+                    await AnalyticsService.shared.endSession()
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+                // App became active - start new session
+                Task {
+                    await AnalyticsService.shared.startNewSession()
                 }
             }
         }
@@ -151,6 +172,11 @@ struct RizzGPTApp: App {
 
         debugLog("📱 Custom scheme action: \(action)")
 
+        // Track deep link analytics
+        Task {
+            await analyticsService.trackDeepLink(url: url.absoluteString, source: "custom_scheme")
+        }
+
         switch action {
         case "success":
             // Navigate to Success Tracker tab
@@ -177,6 +203,11 @@ struct RizzGPTApp: App {
 
     private func handleUniversalLink(_ url: URL, queryItems: [URLQueryItem]) {
         debugLog("🌐 Universal link detected")
+
+        // Track deep link analytics
+        Task {
+            await analyticsService.trackDeepLink(url: url.absoluteString, source: "universal_link")
+        }
 
         // MARK: Check for referral code
         if let refCode = queryItems.first(where: { $0.name == "ref" })?.value {
@@ -205,6 +236,11 @@ struct RizzGPTApp: App {
 
     private func handleReferralCode(_ code: String) {
         debugLog("🎁 Referral code detected: \(code)")
+
+        // Track referral code received
+        Task {
+            await analyticsService.track(.referralCodeReceived, category: .viralLoop, properties: ["code": code])
+        }
 
         // Store code for later (after user signs up)
         UserDefaults.standard.set(code, forKey: "pendingReferralCode")
@@ -254,8 +290,13 @@ struct RizzGPTApp: App {
         UserDefaults.standard.set(source, forKey: "campaignSource")
         UserDefaults.standard.set(Date(), forKey: "campaignSourceReceivedAt")
 
-        // TODO: Send to analytics service
-        // await analytics.track("campaign_click", properties: ["source": source])
+        // Track campaign attribution
+        Task {
+            await analyticsService.track(.deepLinkOpened, category: .viralLoop, properties: [
+                "utm_source": source,
+                "type": "campaign_attribution"
+            ])
+        }
     }
 }
 

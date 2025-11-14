@@ -12,6 +12,7 @@ import UIKit
 
 struct EnhancedChatAssistantView: View {
     @EnvironmentObject var authService: AuthService
+    @EnvironmentObject var analytics: AnalyticsService
     @State private var conversationText = ""
     @State private var context: ChatContext = .firstMessage
     @State private var selectedTone: ChatTone = .sincere
@@ -209,6 +210,12 @@ struct EnhancedChatAssistantView: View {
                 UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                 #endif
             }
+            .withBetaFeedback(screen: "ChatAssistant")
+            .onAppear {
+                Task {
+                    await analytics.trackScreen("ChatAssistant")
+                }
+            }
             .background(
                 LinearGradient(
                     colors: [Color.pink.opacity(0.05), Color.purple.opacity(0.05)],
@@ -237,8 +244,24 @@ struct EnhancedChatAssistantView: View {
         showResults = false
 
         Task {
+            // Track AI request started
+            await analytics.track(.aiRequestStarted, category: .featureUsage, properties: [
+                "feature": "chat_assistant",
+                "context": "\(context)",
+                "tone": "\(selectedTone)",
+                "message_length": conversationText.count
+            ])
+
+            let startTime = Date()
+
             // Check if user can make request
             guard await authService.canMakeAIRequest() else {
+                // Track paywall view when user hits limit
+                await analytics.track(.paywallViewed, category: .revenue, properties: [
+                    "trigger": "chat_assistant_limit",
+                    "feature": "chat_assistant"
+                ])
+
                 await MainActor.run {
                     isAnalyzing = false
                     showLimitAlert = true
@@ -277,6 +300,28 @@ struct EnhancedChatAssistantView: View {
                     showResults = true
                 }
             }
+
+            // Track successful generation with metrics
+            let responseTime = Date().timeIntervalSince(startTime)
+            await analytics.track(.aiRequestCompleted, category: .featureUsage, properties: [
+                "feature": "chat_assistant",
+                "context": "\(context)",
+                "tone": "\(selectedTone)",
+                "responses_count": responses.count,
+                "response_time_ms": Int(responseTime * 1000)
+            ])
+
+            // Track AI request with standardized metrics
+            await analytics.trackAIRequest(
+                feature: "chat_assistant",
+                success: true,
+                responseTime: responseTime,
+                properties: [
+                    "context": "\(context)",
+                    "tone": "\(selectedTone)",
+                    "responses_generated": responses.count
+                ]
+            )
         }
     }
 }

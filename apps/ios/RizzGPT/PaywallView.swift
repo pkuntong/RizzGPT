@@ -11,6 +11,7 @@ import StoreKit
 struct PaywallView: View {
     @StateObject private var store = StoreManager.shared
     @EnvironmentObject var authService: AuthService
+    @EnvironmentObject var analytics: AnalyticsService
     @Environment(\.dismiss) private var dismiss
     @State private var selectedProduct: Product?
     @State private var isPurchasing = false
@@ -48,6 +49,12 @@ struct PaywallView: View {
                 }
         }
         .task {
+            // Track paywall view
+            await analytics.track(.paywallViewed, category: .revenue, properties: [
+                "trigger": "direct_navigation",
+                "products_available": store.products.count
+            ])
+
             if selectedProduct == nil, let firstProduct = store.products.first {
                 selectedProduct = firstProduct
             }
@@ -276,12 +283,42 @@ struct PaywallView: View {
     private func purchaseProduct(_ product: Product) async {
         isPurchasing = true
 
+        // Track subscription started
+        let subscriptionType = product.subscription != nil ? "\(product.subscription!.subscriptionPeriod.unit)" : "unknown"
+        await analytics.track(.subscriptionStarted, category: .revenue, properties: [
+            "product_id": product.id,
+            "price": product.displayPrice,
+            "subscription_type": subscriptionType
+        ])
+
         do {
             let transaction = try await store.purchase(product)
             if transaction != nil {
+                // Track subscription completed
+                await analytics.track(.subscriptionCompleted, category: .revenue, properties: [
+                    "product_id": product.id,
+                    "price": product.displayPrice,
+                    "subscription_type": subscriptionType,
+                    "transaction_id": transaction?.id.description ?? "unknown"
+                ])
+
+                // Track funnel step
+                await analytics.trackFunnelStep(
+                    funnel: "subscription",
+                    step: "purchase_complete",
+                    order: 2
+                )
+
                 dismiss()
             }
         } catch {
+            // Track subscription failed
+            await analytics.track(.subscriptionCancelled, category: .revenue, properties: [
+                "product_id": product.id,
+                "error": error.localizedDescription,
+                "cancellation_reason": "purchase_error"
+            ])
+
             errorMessage = error.localizedDescription
             showError = true
         }

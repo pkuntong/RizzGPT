@@ -12,6 +12,7 @@ import UIKit
 
 struct ConversationStarterView: View {
     @EnvironmentObject var authService: AuthService
+    @EnvironmentObject var analytics: AnalyticsService
     @State private var matchName = ""
     @State private var interests = ""
     @State private var attentionGrabber: AttentionGrabber = .photo
@@ -140,14 +141,36 @@ struct ConversationStarterView: View {
             )
         }
         .navigationViewStyle(.stack)  // Force stack style for iPad (prevents split-view)
+        .withBetaFeedback(screen: "ConversationStarter")
+        .onAppear {
+            Task {
+                await analytics.trackScreen("ConversationStarter")
+            }
+        }
     }
 
     private func generateOpeners() {
         isGenerating = true
 
         Task {
+            // Track AI request started
+            await analytics.track(.aiRequestStarted, category: .featureUsage, properties: [
+                "feature": "conversation_starter",
+                "attention_grabber": "\(attentionGrabber)",
+                "has_interests": !interests.isEmpty,
+                "interests": interests
+            ])
+
+            let startTime = Date()
+
             // Check if user can make request
             guard await authService.canMakeAIRequest() else {
+                // Track paywall view when user hits limit
+                await analytics.track(.paywallViewed, category: .revenue, properties: [
+                    "trigger": "conversation_starter_limit",
+                    "feature": "conversation_starter"
+                ])
+
                 await MainActor.run {
                     isGenerating = false
                     showLimitAlert = true
@@ -182,6 +205,26 @@ struct ConversationStarterView: View {
                     isGenerating = false
                 }
             }
+
+            // Track successful generation with metrics
+            let responseTime = Date().timeIntervalSince(startTime)
+            await analytics.track(.conversationStarterGenerated, category: .featureUsage, properties: [
+                "attention_grabber": "\(attentionGrabber)",
+                "openers_count": openers.count,
+                "has_interests": !interests.isEmpty,
+                "response_time_ms": Int(responseTime * 1000)
+            ])
+
+            // Track AI request with standardized metrics
+            await analytics.trackAIRequest(
+                feature: "conversation_starter",
+                success: true,
+                responseTime: responseTime,
+                properties: [
+                    "attention_grabber": "\(attentionGrabber)",
+                    "openers_generated": openers.count
+                ]
+            )
         }
     }
 }

@@ -10,6 +10,7 @@ import Combine
 
 struct ReferralView: View {
     @StateObject private var viewModel = ReferralViewModel()
+    @EnvironmentObject var analytics: AnalyticsService
     @State private var showShareSheet = false
 
     var body: some View {
@@ -50,7 +51,9 @@ struct ReferralView: View {
                 await viewModel.loadReferralData()
             }
         }
+        .withBetaFeedback(screen: "Referral")
         .task {
+            await analytics.trackScreen("Referral")
             await viewModel.loadReferralData()
         }
         .sheet(isPresented: $showShareSheet) {
@@ -121,6 +124,12 @@ struct ReferralView: View {
             // Action buttons
             HStack(spacing: 12) {
                 Button(action: {
+                    Task {
+                        await analytics.track(.referralLinkCopied, category: .viralLoop, properties: [
+                            "code": code,
+                            "total_referrals": viewModel.totalReferrals
+                        ])
+                    }
                     UIPasteboard.general.string = viewModel.referralLink
                     let generator = UINotificationFeedbackGenerator()
                     generator.notificationOccurred(.success)
@@ -138,6 +147,13 @@ struct ReferralView: View {
                 }
 
                 Button(action: {
+                    Task {
+                        await analytics.track(.referralLinkShared, category: .viralLoop, properties: [
+                            "code": code,
+                            "method": "system_share_sheet",
+                            "total_referrals": viewModel.totalReferrals
+                        ])
+                    }
                     showShareSheet = true
                 }) {
                     HStack {

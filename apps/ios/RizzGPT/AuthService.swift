@@ -317,6 +317,11 @@ class AuthService: ObservableObject {
     func signUp(email: String, password: String, fullName: String) async throws -> SignUpResult {
         debugLog("📝 Starting sign up for: \(email)")
 
+        // Track signup started
+        await AnalyticsService.shared.track(.signupStarted, category: .onboarding, properties: [
+            "method": "email"
+        ])
+
         // Validate inputs before attempting signup
         let emailValidation = validateEmail(email)
         if case .invalid(let message) = emailValidation {
@@ -391,6 +396,22 @@ class AuthService: ObservableObject {
                         }
                     }
                 }
+
+                // Track signup completed
+                await AnalyticsService.shared.track(.signupCompleted, category: .onboarding, properties: [
+                    "method": "email",
+                    "user_id": session.user.id.uuidString
+                ])
+
+                // Flush anonymous events (events tracked before signup)
+                await AnalyticsService.shared.flushAnonymousEvents()
+
+                // Track funnel step
+                await AnalyticsService.shared.trackFunnelStep(
+                    funnel: "onboarding",
+                    step: "signup_complete",
+                    order: 1
+                )
 
                 // Check for pending referral code and apply it
                 await applyPendingReferralCode()
@@ -536,7 +557,16 @@ class AuthService: ObservableObject {
             
             self.currentUser = finalUser
             authState = .authenticated
-            
+
+            // Track login completed
+            await AnalyticsService.shared.track(.loginCompleted, category: .onboarding, properties: [
+                "method": "email",
+                "user_id": session.user.id.uuidString
+            ])
+
+            // Flush anonymous events (events tracked before login)
+            await AnalyticsService.shared.flushAnonymousEvents()
+
             // Update last seen
             await updateLastSeen()
 
@@ -1145,6 +1175,12 @@ class AuthService: ObservableObject {
         do {
             // Track the referral
             try await DatabaseService.shared.trackReferral(code: referralCode, source: "app_share")
+
+            // Track analytics event
+            await AnalyticsService.shared.track(.referralCodeApplied, category: .viralLoop, properties: [
+                "code": referralCode,
+                "source": "app_share"
+            ])
 
             // Clear pending code
             UserDefaults.standard.removeObject(forKey: "pendingReferralCode")

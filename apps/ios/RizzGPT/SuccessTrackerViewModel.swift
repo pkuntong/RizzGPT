@@ -38,6 +38,7 @@ class SuccessTrackerViewModel: ObservableObject {
 
     private let databaseService = DatabaseService.shared
     private let authService = AuthService.shared
+    private let analytics = AnalyticsService.shared
 
     // MARK: - Computed Properties
 
@@ -119,12 +120,37 @@ class SuccessTrackerViewModel: ObservableObject {
         isLoading = true
         errorMessage = nil
 
+        // Track baseline setup started
+        await analytics.track(.baselineSetupStarted, category: .success, properties: [
+            "matches": matches,
+            "responses": responses,
+            "dates": dates,
+            "conversations": conversations,
+            "total": matches + responses + dates + conversations
+        ])
+
         do {
             try await databaseService.setBaselineMetrics(
                 matches: matches,
                 responses: responses,
                 dates: dates,
                 conversations: conversations
+            )
+
+            // Track baseline setup completed
+            await analytics.track(.baselineSetupCompleted, category: .success, properties: [
+                "matches": matches,
+                "responses": responses,
+                "dates": dates,
+                "conversations": conversations,
+                "total": matches + responses + dates + conversations
+            ])
+
+            // Track funnel step
+            await analytics.trackFunnelStep(
+                funnel: "success_tracking",
+                step: "baseline_complete",
+                order: 1
             )
 
             // Reload metrics
@@ -148,6 +174,21 @@ class SuccessTrackerViewModel: ObservableObject {
             currentResponses = responses
             currentDates = dates
             currentConversations = conversations
+
+            let totalCurrent = matches + responses + dates + conversations
+            let totalBaseline = baselineMatches + baselineResponses + baselineDates + baselineConversations
+            let improvement = totalBaseline > 0 ? ((Double(totalCurrent) / Double(totalBaseline) - 1.0) * 100) : 0
+
+            // Track metrics update
+            await analytics.track(.metricsUpdated, category: .success, properties: [
+                "week": weekNumber + 1,
+                "matches": matches,
+                "responses": responses,
+                "dates": dates,
+                "conversations": conversations,
+                "total": totalCurrent,
+                "improvement_percentage": Int(improvement)
+            ])
 
             try await databaseService.updateCurrentMetrics(
                 matches: matches,
@@ -190,6 +231,14 @@ class SuccessTrackerViewModel: ObservableObject {
                     current: currentMatches
                 )
 
+                // Track milestone achievement
+                await analytics.track(.milestoneReached, category: .success, properties: [
+                    "milestone_type": "3x_matches",
+                    "improvement_percentage": Int(improvementPercentage),
+                    "baseline": baselineMatches,
+                    "current": currentMatches
+                ])
+
                 // Show celebration
                 await showCelebration()
             }
@@ -203,6 +252,14 @@ class SuccessTrackerViewModel: ObservableObject {
                     current: currentMatches
                 )
 
+                // Track milestone achievement
+                await analytics.track(.milestoneReached, category: .success, properties: [
+                    "milestone_type": "5x_matches",
+                    "improvement_percentage": Int(improvementPercentage),
+                    "baseline": baselineMatches,
+                    "current": currentMatches
+                ])
+
                 await showCelebration()
             }
 
@@ -214,6 +271,13 @@ class SuccessTrackerViewModel: ObservableObject {
                     baseline: baselineDates,
                     current: currentDates
                 )
+
+                // Track milestone achievement
+                await analytics.track(.milestoneReached, category: .success, properties: [
+                    "milestone_type": "first_date",
+                    "baseline": baselineDates,
+                    "current": currentDates
+                ])
             }
 
             // Check if should show testimonial prompt
