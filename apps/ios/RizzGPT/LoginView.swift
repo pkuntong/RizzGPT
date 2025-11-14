@@ -66,7 +66,7 @@ struct LoginView: View {
                                         .textFieldStyle(.roundedBorder)
                                         .autocapitalization(.words)
                                         .textContentType(.name)
-                                        .onChange(of: fullName) { _ in
+                                        .onChange(of: fullName) { _, _ in
                                             if hasAttemptedSubmit {
                                                 validateName()
                                             }
@@ -86,7 +86,7 @@ struct LoginView: View {
                                     .textContentType(.emailAddress)
                                     .autocapitalization(.none)
                                     .keyboardType(.emailAddress)
-                                    .onChange(of: email) { _ in
+                                    .onChange(of: email) { _, _ in
                                         if hasAttemptedSubmit {
                                             validateEmail()
                                         }
@@ -103,7 +103,7 @@ struct LoginView: View {
                                 SecureField("Password", text: $password)
                                     .textFieldStyle(.roundedBorder)
                                     .textContentType(isSignUp ? .newPassword : .password)
-                                    .onChange(of: password) { _ in
+                                    .onChange(of: password) { _, _ in
                                         if hasAttemptedSubmit {
                                             validatePassword()
                                         }

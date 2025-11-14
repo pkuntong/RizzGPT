@@ -366,6 +366,7 @@ struct OpenersResultSection: View {
 }
 
 struct OpenerCard: View {
+    @EnvironmentObject var authService: AuthService
     let opener: ConversationOpener
     let isFavorite: Bool
     let onFavorite: () -> Void
@@ -465,6 +466,10 @@ struct OpenerCard: View {
         )
         .shadow(color: .black.opacity(0.05), radius: 3, x: 0, y: 2)
     }
+    
+    private func addWatermark(to text: String) -> String {
+        return text + "\n\n(Generated with RizzGPT - rizzgpt.dev)"
+    }
 }
 
 // MARK: - Favorites Section
@@ -491,7 +496,7 @@ struct FavoritesSection: View {
             ForEach(favorites) { favorite in
                 FavoriteRow(opener: favorite) {
                     if let index = favorites.firstIndex(where: { $0.id == favorite.id }) {
-                        withAnimation {
+                        _ = withAnimation {
                             favorites.remove(at: index)
                         }
                     }
