@@ -18,7 +18,9 @@ export default function Home() {
             </p>
             <div className="mt-10 flex items-center justify-center gap-6">
               <a
-                href="#download"
+                href="https://apps.apple.com/us/app/rizzgpt/id6754542069"
+                target="_blank"
+                rel="noopener noreferrer"
                 className="rounded-full bg-white px-8 py-4 text-lg font-semibold text-purple-600 shadow-lg hover:bg-purple-50 transition-all hover:scale-105"
               >
                 Download on App Store
@@ -129,9 +131,14 @@ export default function Home() {
                   <span className="text-gray-600">Standard chat templates</span>
                 </li>
               </ul>
-              <button className="mt-8 w-full rounded-full bg-gray-200 px-6 py-3 font-semibold text-gray-900 hover:bg-gray-300 transition-colors">
+              <a
+                href="https://apps.apple.com/us/app/rizzgpt/id6754542069"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-8 block w-full rounded-full bg-gray-200 px-6 py-3 font-semibold text-gray-900 hover:bg-gray-300 transition-colors text-center"
+              >
                 Download Free
-              </button>
+              </a>
             </div>
 
             {/* Premium Tier */}
@@ -169,9 +176,14 @@ export default function Home() {
                   <span className="text-white">Priority support</span>
                 </li>
               </ul>
-              <button className="mt-8 w-full rounded-full bg-white px-6 py-3 font-semibold text-purple-600 hover:bg-purple-50 transition-all hover:scale-105">
+              <a
+                href="https://apps.apple.com/us/app/rizzgpt/id6754542069"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-8 block w-full rounded-full bg-white px-6 py-3 font-semibold text-purple-600 hover:bg-purple-50 transition-all hover:scale-105 text-center"
+              >
                 Start Premium
-              </button>
+              </a>
               <p className="mt-4 text-center text-sm text-purple-100">
                 Save 17% with yearly billing ($99.99/year)
               </p>
@@ -191,7 +203,9 @@ export default function Home() {
           </p>
           <div className="mt-10">
             <a
-              href="https://apps.apple.com/app/rizzgpt"
+              href="https://apps.apple.com/us/app/rizzgpt/id6754542069"
+              target="_blank"
+              rel="noopener noreferrer"
               className="inline-block rounded-full bg-gradient-to-r from-purple-600 to-pink-600 px-12 py-4 text-lg font-semibold text-white shadow-lg hover:shadow-xl transition-all hover:scale-105"
             >
               Download on the App Store
