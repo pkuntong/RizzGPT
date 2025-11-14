@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import Combine
 
 enum Config {
     // MARK: - Groq API Configuration

@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import Combine
 
 struct ReferralView: View {
     @StateObject private var viewModel = ReferralViewModel()
@@ -214,21 +215,21 @@ struct ReferralView: View {
                 .font(.title2.bold())
 
             HStack(spacing: 16) {
-                StatCard(
+                ReferralStatCard(
                     icon: "person.2.fill",
                     value: "\(viewModel.totalReferrals)",
                     label: "Total Referrals",
                     color: .blue
                 )
 
-                StatCard(
+                ReferralStatCard(
                     icon: "checkmark.circle.fill",
                     value: "\(viewModel.convertedReferrals)",
                     label: "Converted",
                     color: .green
                 )
 
-                StatCard(
+                ReferralStatCard(
                     icon: "calendar",
                     value: "\(viewModel.pendingRewardDays)",
                     label: "Free Days",
