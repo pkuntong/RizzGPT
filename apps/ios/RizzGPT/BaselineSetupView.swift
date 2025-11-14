@@ -609,7 +609,7 @@ struct StatRow: View {
 }
 
 #Preview("Share Success") {
-    ShareSuccessView(stats: SuccessStats(
+    let previewStats = SuccessStats(
         improvementPercentage: 300,
         beforeMatches: 2,
         afterMatches: 6,
@@ -618,5 +618,7 @@ struct StatRow: View {
         beforeDates: 0,
         afterDates: 2,
         weekNumber: 4
-    ))
+    )
+    
+    return ShareSuccessView(stats: previewStats)
 }
