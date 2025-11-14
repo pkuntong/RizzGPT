@@ -144,7 +144,7 @@ export default function Home() {
               </div>
               <p className="mt-4 text-purple-100">Unlock your full potential</p>
               <p className="mt-6 flex items-baseline gap-1">
-                <span className="text-5xl font-bold text-white">$19.99</span>
+                <span className="text-5xl font-bold text-white">$9.99</span>
                 <span className="text-purple-100">/month</span>
               </p>
               <ul className="mt-8 space-y-3">
@@ -173,7 +173,7 @@ export default function Home() {
                 Start Premium
               </button>
               <p className="mt-4 text-center text-sm text-purple-100">
-                Save 17% with yearly billing ($199.99/year)
+                Save 17% with yearly billing ($99.99/year)
               </p>
             </div>
           </div>

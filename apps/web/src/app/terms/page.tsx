@@ -49,8 +49,8 @@ export default function TermsOfService() {
           <h3 className="text-xl font-semibold text-gray-900 mt-6 mb-3">Premium Subscription</h3>
           <p className="text-gray-700 mb-4">Premium features are available through auto-renewable subscriptions:</p>
           <ul className="list-disc pl-6 text-gray-700 mb-6 space-y-2">
-            <li><strong>Monthly:</strong> $19.99 per month</li>
-            <li><strong>Yearly:</strong> $199.99 per year (best value)</li>
+            <li><strong>Monthly:</strong> $9.99 per month</li>
+            <li><strong>Yearly:</strong> $99.99 per year (best value)</li>
           </ul>
 
           <h3 className="text-xl font-semibold text-gray-900 mt-6 mb-3">Billing Terms</h3>

@@ -182,7 +182,7 @@ struct AppStoreMetadata {
     • Achievement system and progress metrics
 
     Target Market: Singles aged 18-45 using dating apps
-    Business Model: Freemium with $19.99/month or $199.99/year premium subscription
+    Business Model: Freemium with $9.99/month or $99.99/year premium subscription
     Technology: SwiftUI, CoreData, StoreKit 2, Advanced AI
 
     For press inquiries: press@rizzgpt.dev
