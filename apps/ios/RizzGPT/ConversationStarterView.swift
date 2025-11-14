@@ -417,7 +417,7 @@ struct OpenerCard: View {
                 Button(action: {
                     // Add watermark if user is not premium (for viral attribution)
                     let textToCopy: String
-                    if authService.isPremium {
+                    if authService.checkSubscriptionStatus() {
                         textToCopy = opener.text
                     } else {
                         textToCopy = addWatermark(to: opener.text)
