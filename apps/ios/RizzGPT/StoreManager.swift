@@ -291,6 +291,11 @@ class StoreManager: ObservableObject {
 
                 appliedPromoCode = details
                 promoCodeValidationState = .valid(details)
+                
+                // Auto-redeem free_lifetime promo codes immediately
+                if discountType == "free_lifetime" {
+                    await redeemLifetimePromoCode(userId: userId, promoCodeId: promoCodeId, productType: productType ?? "premium_yearly")
+                }
             } else {
                 let errorMessage = result.message ?? "Invalid promo code"
                 appliedPromoCode = nil
@@ -306,6 +311,32 @@ class StoreManager: ObservableObject {
     func clearPromoCode() {
         appliedPromoCode = nil
         promoCodeValidationState = .idle
+    }
+    
+    func redeemLifetimePromoCode(userId: String, promoCodeId: String, productType: String) async {
+        do {
+            let api = RizzGPTAPI()
+            let redemption = PromoCodeRedemption(
+                userId: userId,
+                promoCodeId: promoCodeId,
+                subscriptionEventId: nil,
+                discountAmount: 0,
+                originalPrice: 0,
+                finalPrice: 0,
+                productType: productType
+            )
+            
+            _ = try await api.redeemPromoCode(redemption)
+            
+            // Update local premium status
+            isPremium = true
+            
+            // Notify user
+            print("✅ Lifetime premium access granted!")
+            
+        } catch {
+            print("❌ Failed to redeem lifetime promo code: \(error)")
+        }
     }
 
     func calculateFinalPrice(for product: Product) -> (original: Decimal, discount: Decimal, final: Decimal)? {
