@@ -78,7 +78,7 @@ class StoreManager: ObservableObject {
 
     // Product IDs - these should match your App Store Connect configuration
     private let monthlySubscriptionID = "paukuntong.RizzGPT1.premium.monthly"
-    private let yearlySubscriptionID = "paukuntong.RizzGPT1.premium.yearly"
+    private let yearlySubscriptionID = "paukuntong.RizzGPT1.premium.annual"
 
     private var updateListenerTask: Task<Void, Error>?
 

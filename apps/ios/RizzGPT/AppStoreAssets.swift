@@ -294,7 +294,7 @@ struct AppConfiguration {
 
     // In-App Purchase Product IDs
     static let monthlySubscriptionProductID = "paukuntong.RizzGPT1.premium.monthly"
-    static let yearlySubscriptionProductID = "paukuntong.RizzGPT1.premium.yearly"
+    static let yearlySubscriptionProductID = "paukuntong.RizzGPT1.premium.annual"
 
     // URLs
     static let termsOfServiceURL = URL(string: "https://www.rizzgpt.dev/terms")!

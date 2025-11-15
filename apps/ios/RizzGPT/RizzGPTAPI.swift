@@ -108,13 +108,38 @@ class RizzGPTAPI {
             throw APIError.invalidResponse
         }
 
+        // Log response for debugging
+        if let responseString = String(data: data, encoding: .utf8) {
+            print("📥 Redeem promo code response: \(responseString)")
+        }
+
         guard httpResponse.statusCode == 200 else {
+            // Try to get error message from response
+            if let errorJson = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let message = errorJson["message"] as? String {
+                print("❌ Redemption error: \(message)")
+            }
             throw APIError.serverError(httpResponse.statusCode)
         }
 
-        // Parse redemption ID from response
-        if let json = try JSONSerialization.jsonObject(with: data) as? String {
-            return json
+        // Parse response - it's a JSON object with success, redemption_id, etc.
+        if let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            // Check if redemption was successful
+            if let success = json["success"] as? Bool, success {
+                if let redemptionId = json["redemption_id"] as? String {
+                    print("✅ Promo code redeemed successfully! ID: \(redemptionId)")
+                    return redemptionId
+                } else {
+                    // Some responses might have null redemption_id (already redeemed)
+                    print("✅ Promo code processed!")
+                    return "success"
+                }
+            } else {
+                // Redemption failed - get error message
+                let errorMessage = json["message"] as? String ?? "Unknown error"
+                print("❌ Redemption failed: \(errorMessage)")
+                throw APIError.custom(errorMessage)
+            }
         }
 
         throw APIError.invalidResponse

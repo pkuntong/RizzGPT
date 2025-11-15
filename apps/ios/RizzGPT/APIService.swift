@@ -275,6 +275,7 @@ enum APIError: LocalizedError {
     case httpError(statusCode: Int)
     case serverError(Int)
     case decodingError
+    case custom(String)
 
     var errorDescription: String? {
         switch self {
@@ -288,6 +289,8 @@ enum APIError: LocalizedError {
             return "Server error: \(code)"
         case .decodingError:
             return "Failed to decode the response data."
+        case .custom(let message):
+            return message
         }
     }
 }
