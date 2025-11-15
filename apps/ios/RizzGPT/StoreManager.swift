@@ -326,17 +326,29 @@ class StoreManager: ObservableObject {
                 productType: productType
             )
             
-            _ = try await api.redeemPromoCode(redemption)
+            let result = try await api.redeemPromoCode(redemption)
+            
+            print("✅ Promo code redemption result: \(result)")
             
             // Update local premium status
             isPremium = true
             
-            // Notify user
+            // IMPORTANT: Refresh user data from database to get updated subscription_status
+            // This will update AuthService.currentUser.subscriptionStatus to 'lifetime'
+            await refreshUserSubscriptionStatus()
+            
             print("✅ Lifetime premium access granted!")
             
         } catch {
             print("❌ Failed to redeem lifetime promo code: \(error)")
         }
+    }
+    
+    @MainActor
+    private func refreshUserSubscriptionStatus() async {
+        // Get the shared AuthService instance and force refresh user data
+        // This will fetch the updated subscription_status from the database
+        NotificationCenter.default.post(name: NSNotification.Name("RefreshUserData"), object: nil)
     }
 
     func calculateFinalPrice(for product: Product) -> (original: Decimal, discount: Decimal, final: Decimal)? {

@@ -102,6 +102,35 @@ class AuthService: ObservableObject {
     nonisolated private init() {
         Task { @MainActor in
             await checkCurrentSession()
+            setupNotificationObservers()
+        }
+    }
+    
+    @MainActor
+    private func setupNotificationObservers() {
+        NotificationCenter.default.addObserver(
+            forName: NSNotification.Name("RefreshUserData"),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                await self?.refreshUserDataFromDatabase()
+            }
+        }
+    }
+    
+    @MainActor
+    func refreshUserDataFromDatabase() async {
+        guard let userId = session?.user.id else { return }
+        
+        do {
+            if let user = try await fetchUserData(userId: userId) {
+                self.currentUser = user
+                print("✅ User data refreshed from database")
+                print("✅ Subscription status: \(user.subscriptionStatus)")
+            }
+        } catch {
+            print("❌ Failed to refresh user data: \(error)")
         }
     }
 
