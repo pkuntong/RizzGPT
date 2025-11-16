@@ -562,11 +562,47 @@ class AuthService: ObservableObject {
                     debugLog("❌ Error during user creation: \(errorMessage)")
                     debugLog("❌ Full error: \(error)")
 
-                    // Handle duplicate key error - user already exists
+                    // Handle duplicate key error - user already exists with wrong ID
                     if errorMessage.contains("duplicate") || errorMessage.contains("unique constraint") || errorMessage.contains("users_email_key") {
-                        debugLog("⚠️ User already exists (duplicate key), fetching existing record...")
-                        try await Task.sleep(nanoseconds: 500_000_000)
-                        user = try? await fetchUserData(userId: session.user.id)
+                        debugLog("⚠️ Duplicate email detected! This means public.users has old ID, auth.users has new ID")
+                        debugLog("🔄 Attempting to sync IDs by fetching by email and updating...")
+
+                        do {
+                            // Call database function to sync IDs (bypasses RLS)
+                            if let email = session.user.email {
+                                debugLog("🔄 Calling sync_user_id_by_email function...")
+
+                                let syncResult = try await syncUserIdByEmail(
+                                    email: email,
+                                    newUserId: session.user.id
+                                )
+
+                                if syncResult {
+                                    debugLog("✅ Successfully synced user IDs via database function!")
+
+                                    // Now fetch with the updated ID
+                                    try await Task.sleep(nanoseconds: 500_000_000)
+                                    user = try? await fetchUserData(userId: session.user.id)
+
+                                    if user != nil {
+                                        debugLog("✅ Successfully fetched synced user data!")
+                                    }
+                                } else {
+                                    debugLog("⚠️ Sync function returned false, trying direct fetch...")
+                                    try await Task.sleep(nanoseconds: 500_000_000)
+                                    user = try? await fetchUserData(userId: session.user.id)
+                                }
+                            } else {
+                                debugLog("⚠️ No email available, trying direct ID fetch...")
+                                try await Task.sleep(nanoseconds: 500_000_000)
+                                user = try? await fetchUserData(userId: session.user.id)
+                            }
+                        } catch {
+                            debugLog("❌ Failed to sync user IDs: \(error)")
+                            // Fallback to old behavior
+                            try await Task.sleep(nanoseconds: 500_000_000)
+                            user = try? await fetchUserData(userId: session.user.id)
+                        }
                     } else {
                         // Some other error occurred, rethrow it
                         debugLog("❌ Rethrowing error as it's not a duplicate")
@@ -988,6 +1024,120 @@ class AuthService: ObservableObject {
             debugLog("❌ Failed to fetch user data. Error: \(error)")
             debugLog("❌ Error type: \(type(of: error))")
             debugLog("❌ Error description: \(error.localizedDescription)")
+            throw error
+        }
+    }
+
+    private func fetchUserByEmail(email: String) async throws -> SupabaseUser? {
+        debugLog("🔍 Fetching user data by email: \(email)")
+
+        do {
+            let response: [SupabaseUser] = try await client
+                .from("users")
+                .select()
+                .eq("email", value: email)
+                .execute()
+                .value
+
+            if let user = response.first {
+                debugLog("✅ Found user with email \(email), ID: \(user.id)")
+                return user
+            } else {
+                debugLog("ℹ️ No user data found for email: \(email)")
+                return nil
+            }
+        } catch {
+            debugLog("❌ Failed to fetch user by email. Error: \(error)")
+            throw error
+        }
+    }
+
+    private func syncUserIdByEmail(email: String, newUserId: UUID) async throws -> Bool {
+        debugLog("🔄 Calling database function to sync user ID for email: \(email)")
+
+        do {
+            // Call the database function that bypasses RLS
+            let response = try await client
+                .rpc("sync_user_id_by_email", params: [
+                    "user_email": email,
+                    "new_user_id": newUserId.uuidString
+                ])
+                .execute()
+
+            debugLog("📥 Sync function response: \(String(data: response.data, encoding: .utf8) ?? "nil")")
+
+            // Parse the JSON response
+            if let json = try JSONSerialization.jsonObject(with: response.data) as? [String: Any],
+               let success = json["success"] as? Bool {
+                if success {
+                    debugLog("✅ Database function successfully synced user ID")
+                    return true
+                } else {
+                    let message = json["message"] as? String ?? "Unknown error"
+                    debugLog("⚠️ Database function returned success=false: \(message)")
+                    return false
+                }
+            }
+
+            debugLog("⚠️ Unexpected response format from database function")
+            return false
+        } catch {
+            debugLog("❌ Failed to call sync function. Error: \(error)")
+            throw error
+        }
+    }
+
+    private func updateUserIdInDatabase(oldId: String, newId: String) async throws {
+        debugLog("🔄 Syncing user ID from \(oldId) to \(newId)")
+
+        do {
+            // First, fetch the existing user data
+            let response: [SupabaseUser] = try await client
+                .from("users")
+                .select()
+                .eq("id", value: oldId)
+                .execute()
+                .value
+
+            guard let existingUser = response.first else {
+                debugLog("❌ No existing user found with old ID")
+                throw SupabaseError.serverError("User not found")
+            }
+
+            // Delete the old record
+            try await client
+                .from("users")
+                .delete()
+                .eq("id", value: oldId)
+                .execute()
+
+            debugLog("✅ Deleted old user record")
+
+            // Create new record with correct ID but same data
+            let newUser = UserInsert(
+                id: newId,
+                email: existingUser.email,
+                fullName: existingUser.fullName ?? "User",
+                subscriptionStatus: existingUser.subscriptionStatus,
+                isTrialUsed: existingUser.isTrialUsed,
+                totalAiRequests: existingUser.totalAiRequests,
+                dailyAiRequests: existingUser.dailyAiRequests,
+                notificationEnabled: existingUser.notificationEnabled,
+                darkModeEnabled: existingUser.darkModeEnabled,
+                onboardingCompleted: existingUser.onboardingCompleted,
+                onboardingStep: existingUser.onboardingStep,
+                referralCode: existingUser.referralCode ?? generateReferralCode(),
+                referralCount: existingUser.referralCount
+            )
+
+            try await client
+                .from("users")
+                .insert(newUser)
+                .execute()
+
+            debugLog("✅ Successfully synced user ID to match auth.users")
+        } catch {
+            debugLog("❌ Failed to sync user ID. Error: \(error)")
             throw error
         }
     }
