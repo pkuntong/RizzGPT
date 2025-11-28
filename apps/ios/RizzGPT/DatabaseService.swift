@@ -1503,8 +1503,8 @@ class DatabaseService: ObservableObject {
                 .rpc("apply_referral_reward", params: ["p_reward_id": rewardId.uuidString])
                 .execute()
 
-            // TODO: Integrate with RevenueCat to actually extend subscription
-            // Example: await StoreManager.shared.extendSubscription(days: rewardValue)
+            // TODO: Implement subscription extension logic if needed
+            // Rewards are currently tracked in the database only
 
             print("✅ Referral reward applied: \(rewardId)")
         } catch {

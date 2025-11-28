@@ -185,7 +185,7 @@ export default function Home() {
                 Start Premium
               </a>
               <p className="mt-4 text-center text-sm text-purple-100">
-                Save 17% with yearly billing ($99.99/year)
+                Save 33% with yearly billing ($79.99/year)
               </p>
             </div>
           </div>

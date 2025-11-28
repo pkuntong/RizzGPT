@@ -75,8 +75,8 @@ A comprehensive SwiftUI iOS app that helps users improve their dating success th
 
 ### ✅ Prompt 9: In-App Purchases (StoreKit 2)
 - StoreManager with @MainActor for UI updates
-- Monthly subscription: $19.99/month
-- Yearly subscription: $199.99/year (50% savings)
+- Monthly subscription: $9.99/month
+- Yearly subscription: $79.99/year (33% savings)
 - Transaction verification and validation
 - Restore purchases functionality
 - Premium feature definitions
@@ -163,7 +163,7 @@ RizzGPT/
 - ✅ Achievement tracking
 - ✅ Dating tips library
 
-### Premium Features ($19.99/month or $199.99/year)
+### Premium Features ($9.99/month or $79.99/year)
 - ✅ Unlimited conversation starters
 - ✅ Advanced AI-powered profile analysis (GPT-4)
 - ✅ Real-time chat suggestions
