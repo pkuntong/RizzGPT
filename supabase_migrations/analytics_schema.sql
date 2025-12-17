@@ -462,7 +462,10 @@ $$ LANGUAGE plpgsql SECURITY DEFINER;
 ALTER TABLE analytics_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE user_sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE user_cohorts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE daily_metrics ENABLE ROW LEVEL SECURITY;
 ALTER TABLE funnel_steps ENABLE ROW LEVEL SECURITY;
+ALTER TABLE feature_flags ENABLE ROW LEVEL SECURITY;
+ALTER TABLE user_feature_flags ENABLE ROW LEVEL SECURITY;
 ALTER TABLE beta_feedback ENABLE ROW LEVEL SECURITY;
 
 -- Users can view their own analytics
@@ -486,6 +489,37 @@ CREATE POLICY "Users can view own cohort"
 CREATE POLICY "Users can view own funnel steps"
     ON funnel_steps FOR SELECT
     USING (auth.uid() = user_id);
+
+-- Daily metrics - service role only (aggregated data)
+CREATE POLICY "Service role can view daily metrics"
+    ON daily_metrics FOR SELECT
+    USING (auth.jwt()->>'role' = 'service_role');
+
+CREATE POLICY "Service role can insert daily metrics"
+    ON daily_metrics FOR INSERT
+    WITH CHECK (auth.jwt()->>'role' = 'service_role');
+
+CREATE POLICY "Service role can update daily metrics"
+    ON daily_metrics FOR UPDATE
+    USING (auth.jwt()->>'role' = 'service_role');
+
+-- Feature flags - readable by all authenticated, writable by service role
+CREATE POLICY "Authenticated users can view feature flags"
+    ON feature_flags FOR SELECT
+    USING (auth.uid() IS NOT NULL);
+
+CREATE POLICY "Service role can manage feature flags"
+    ON feature_flags FOR ALL
+    USING (auth.jwt()->>'role' = 'service_role');
+
+-- User feature flags - users can view their own
+CREATE POLICY "Users can view own feature flags"
+    ON user_feature_flags FOR SELECT
+    USING (auth.uid() = user_id);
+
+CREATE POLICY "Service role can manage user feature flags"
+    ON user_feature_flags FOR ALL
+    USING (auth.jwt()->>'role' = 'service_role');
 
 -- Beta feedback - users can view and create their own
 CREATE POLICY "Users can view own feedback"
