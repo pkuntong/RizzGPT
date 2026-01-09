@@ -6,15 +6,14 @@
 //
 
 import Foundation
-import StoreKit
+import RevenueCat
 import Combine
 
 @MainActor
-class StoreManager: ObservableObject {
+class StoreManager: NSObject, ObservableObject {
     static let shared = StoreManager()
 
-    @Published private(set) var products: [Product] = []
-    @Published private(set) var purchasedProducts: Set<String> = []
+    @Published private(set) var offering: Offering?
     @Published var isPremium: Bool = false
     @Published var loadingState: LoadingState = .idle
 
@@ -76,97 +75,94 @@ class StoreManager: ObservableObject {
         case failed(String)
     }
 
-    // Product IDs - these should match your App Store Connect configuration
-    private let monthlySubscriptionID = "paukuntong.RizzGPT1.premium.monthly"
-    private let yearlySubscriptionID = "paukuntong.RizzGPT1.premium.annual"
-
-    private var updateListenerTask: Task<Void, Error>?
-
-    private init() {
-        updateListenerTask = listenForTransactions()
+    private override init() {
+        super.init()
+        // Set up delegate to listen for customer info changes
+        Purchases.shared.delegate = self
+        
         Task {
-            await loadProducts()
-            await updatePurchasedProducts()
+            await loadOfferings()
+            await updateCustomerInfo()
         }
     }
 
-    deinit {
-        updateListenerTask?.cancel()
-    }
+    // MARK: - Load Offerings
 
-    // MARK: - Load Products
-
-    func loadProducts() async {
+    func loadOfferings() async {
         loadingState = .loading
 
         do {
-            let productIDs = [monthlySubscriptionID, yearlySubscriptionID]
-
-            // Add timeout to prevent infinite loading
-            let timeoutTask = Task {
-                try await Task.sleep(nanoseconds: 10_000_000_000) // 10 seconds
-                throw StoreError.timeout
-            }
-
-            let productsTask = Task {
-                try await Product.products(for: productIDs)
-            }
-
-            // Race between timeout and actual loading
-            products = try await withTaskCancellationHandler {
-                try await productsTask.value
-            } onCancel: {
-                productsTask.cancel()
-            }
-
-            timeoutTask.cancel()
-
-            if products.isEmpty {
-                loadingState = .failed("No products found. Please check App Store Connect configuration.")
-                print("❌ No products returned. Check:")
-                print("   1. Paid Apps Agreement is signed")
-                print("   2. Product IDs match App Store Connect:")
-                print("      - \(monthlySubscriptionID)")
-                print("      - \(yearlySubscriptionID)")
-            } else {
-                loadingState = .loaded
-                print("✅ Loaded \(products.count) products")
-                for product in products {
-                    print("   - \(product.id): \(product.displayName) - \(product.displayPrice)")
+            let offerings = try await Purchases.shared.offerings()
+            
+            if let currentOffering = offerings.current {
+                // Check if the offering has any packages
+                if currentOffering.availablePackages.isEmpty {
+                    // Offering exists but has no packages - configuration issue
+                    print("⚠️ RevenueCat offering '\(currentOffering.identifier)' found but has no packages.")
+                    print("   This means products are not configured correctly in RevenueCat dashboard or App Store Connect.")
+                    print("   Configure products at: https://rev.cat/how-to-configure-offerings")
+                    self.offering = nil
+                    loadingState = .failed("Subscription plans are being configured. Please add products to your offering in the RevenueCat dashboard.")
+                } else {
+                    // Offering exists and has packages - success!
+                    self.offering = currentOffering
+                    loadingState = .loaded
+                    print("✅ Loaded RevenueCat offering: \(currentOffering.identifier)")
+                    for package in currentOffering.availablePackages {
+                        print("   - \(package.storeProduct.productIdentifier): \(package.storeProduct.localizedTitle) - \(package.localizedPriceString)")
+                    }
                 }
+            } else {
+                // No current offering configured
+                loadingState = .failed("No active offerings found in RevenueCat.")
+                print("❌ No current offering found. Check RevenueCat dashboard.")
             }
-        } catch is CancellationError {
-            loadingState = .failed("Loading timed out. Please check your network connection and try again.")
-            print("❌ Product loading timed out")
-        } catch let error as StoreError {
-            loadingState = .failed(error.localizedDescription)
-            print("❌ Store error: \(error)")
+        } catch let error as ErrorCode {
+            // Handle configuration error for empty offerings gracefully
+            if error == .configurationError {
+                let errorDescription = error.localizedDescription
+                if errorDescription.contains("no App Store products registered") || 
+                   errorDescription.contains("offerings empty") {
+                    // This is a configuration issue - offerings not set up in RevenueCat dashboard yet
+                    // Log as warning but don't treat as fatal error
+                    print("⚠️ RevenueCat offerings not configured yet. This is expected if you haven't set up products in the RevenueCat dashboard.")
+                    print("   You can safely ignore this message. Configure offerings at: https://rev.cat/how-to-configure-offerings")
+                    self.offering = nil
+                    loadingState = .failed("Subscription plans are being configured. Please try again later.")
+                } else {
+                    // Other configuration errors
+                    loadingState = .failed(errorDescription)
+                    print("❌ RevenueCat configuration error: \(errorDescription)")
+                }
+            } else {
+                // Other RevenueCat errors
+                loadingState = .failed(error.localizedDescription)
+                print("❌ Failed to load offerings: \(error)")
+            }
         } catch {
+            // Non-RevenueCat errors
             loadingState = .failed(error.localizedDescription)
-            print("❌ Failed to load products: \(error)")
+            print("❌ Failed to load offerings: \(error)")
         }
     }
 
-    // MARK: - Purchase Product
+    // MARK: - Purchase Package
 
-    func purchase(_ product: Product) async throws -> Transaction? {
-        let result = try await product.purchase()
-
-        switch result {
-        case .success(let verification):
-            let transaction = try checkVerified(verification)
-
-            await updatePurchasedProducts()
-
-            await transaction.finish()
-
-            return transaction
-
-        case .userCancelled, .pending:
-            return nil
-
-        @unknown default:
-            return nil
+    func purchase(_ package: Package) async throws -> CustomerInfo? {
+        do {
+            let result = try await Purchases.shared.purchase(package: package)
+            
+            // Update premium status
+            await updateCustomerInfo(with: result.customerInfo)
+            
+            return result.customerInfo
+        } catch let error as ErrorCode {
+            if error == .purchaseCancelledError {
+                return nil
+            }
+            throw error
+        } catch {
+            throw error
         }
     }
 
@@ -174,95 +170,41 @@ class StoreManager: ObservableObject {
 
     func restorePurchases() async {
         do {
-            try await AppStore.sync()
-            await updatePurchasedProducts()
+            let customerInfo = try await Purchases.shared.restorePurchases()
+            await updateCustomerInfo(with: customerInfo)
         } catch {
-            print("Failed to restore purchases: \(error)")
+            print("❌ Failed to restore purchases: \(error)")
         }
     }
 
-    // MARK: - Update Purchased Products
+    // MARK: - Update Customer Info
 
-    func updatePurchasedProducts() async {
-        var purchasedProductIDs: Set<String> = []
-
-        for await result in Transaction.currentEntitlements {
+    func updateCustomerInfo(with info: CustomerInfo? = nil) async {
+        let customerInfo: CustomerInfo
+        
+        if let info = info {
+            customerInfo = info
+        } else {
             do {
-                let transaction = try checkVerified(result)
-
-                if transaction.productType == .autoRenewable || transaction.productType == .nonRenewable {
-                    if transaction.revocationDate == nil {
-                        purchasedProductIDs.insert(transaction.productID)
-                    }
-                }
+                customerInfo = try await Purchases.shared.customerInfo()
             } catch {
-                print("Failed to verify transaction: \(error)")
+                print("❌ Failed to fetch customer info: \(error)")
+                return
             }
         }
 
-        self.purchasedProducts = purchasedProductIDs
-        self.isPremium = !purchasedProductIDs.isEmpty
+        // Check for 'premium' entitlement
+        self.isPremium = customerInfo.entitlements["premium"]?.isActive ?? false
+        print("📊 Premium Status: \(self.isPremium)")
     }
 
-    // MARK: - Listen for Transactions
+    // MARK: - Helpers
 
-    private func listenForTransactions() -> Task<Void, Error> {
-        return Task.detached { @MainActor in
-            for await result in Transaction.updates {
-                do {
-                    let transaction = try self.checkVerified(result)
-                    await self.updatePurchasedProducts()
-                    await transaction.finish()
-                } catch {
-                    print("Transaction verification failed: \(error)")
-                }
-            }
-        }
+    func priceString(for package: Package) -> String {
+        return package.localizedPriceString
     }
 
-    // MARK: - Verify Transaction
-
-    private func checkVerified<T>(_ result: VerificationResult<T>) throws -> T {
-        switch result {
-        case .unverified:
-            throw StoreError.verificationFailed
-        case .verified(let safe):
-            return safe
-        }
-    }
-
-    // MARK: - Check if Product is Purchased
-
-    func isPurchased(_ productID: String) -> Bool {
-        return purchasedProducts.contains(productID)
-    }
-
-    // MARK: - Get Price String
-
-    func priceString(for product: Product) -> String {
-        return product.displayPrice
-    }
-
-    // MARK: - Get Subscription Period
-
-    func subscriptionPeriod(for product: Product) -> String? {
-        guard let subscription = product.subscription else { return nil }
-
-        switch subscription.subscriptionPeriod.unit {
-        case .day:
-            return "\(subscription.subscriptionPeriod.value) day(s)"
-        case .week:
-            return "\(subscription.subscriptionPeriod.value) week(s)"
-        case .month:
-            return "\(subscription.subscriptionPeriod.value) month(s)"
-        case .year:
-            return "\(subscription.subscriptionPeriod.value) year(s)"
-        @unknown default:
-            return nil
-        }
-    }
-
-    // MARK: - Promo Code Management
+    // MARK: - Promo Code Management (Custom Supabase Logic)
 
     func validatePromoCode(_ code: String, userId: String, productType: String?) async {
         guard !code.isEmpty else {
@@ -273,7 +215,6 @@ class StoreManager: ObservableObject {
         promoCodeValidationState = .validating
 
         do {
-            // Call Supabase validation function via API
             let api = RizzGPTAPI()
             let result = try await api.validatePromoCode(code: code, userId: userId, productType: productType)
 
@@ -292,7 +233,6 @@ class StoreManager: ObservableObject {
                 appliedPromoCode = details
                 promoCodeValidationState = .valid(details)
                 
-                // Auto-redeem free_lifetime promo codes immediately
                 if discountType == "free_lifetime" {
                     await redeemLifetimePromoCode(userId: userId, promoCodeId: promoCodeId, productType: productType ?? "premium_yearly")
                 }
@@ -327,16 +267,10 @@ class StoreManager: ObservableObject {
             )
             
             let result = try await api.redeemPromoCode(redemption)
-            
             print("✅ Promo code redemption result: \(result)")
             
-            // Update local premium status
             isPremium = true
-            
-            // IMPORTANT: Refresh user data from database to get updated subscription_status
-            // This will update AuthService.currentUser.subscriptionStatus to 'lifetime'
             await refreshUserSubscriptionStatus()
-            
             print("✅ Lifetime premium access granted!")
             
         } catch {
@@ -346,13 +280,11 @@ class StoreManager: ObservableObject {
     
     @MainActor
     private func refreshUserSubscriptionStatus() async {
-        // Get the shared AuthService instance and force refresh user data
-        // This will fetch the updated subscription_status from the database
         NotificationCenter.default.post(name: NSNotification.Name("RefreshUserData"), object: nil)
     }
 
-    func calculateFinalPrice(for product: Product) -> (original: Decimal, discount: Decimal, final: Decimal)? {
-        guard let price = Decimal(string: product.price.description) else { return nil }
+    func calculateFinalPrice(for package: Package) -> (original: Decimal, discount: Decimal, final: Decimal)? {
+        let price = package.storeProduct.priceDecimalNumber.decimalValue
 
         if let promo = appliedPromoCode {
             let (discount, final) = promo.calculateDiscount(for: price)
@@ -363,29 +295,17 @@ class StoreManager: ObservableObject {
     }
 }
 
-// MARK: - Store Error
+// MARK: - PurchasesDelegate
 
-enum StoreError: LocalizedError {
-    case verificationFailed
-    case purchaseFailed
-    case productNotFound
-    case timeout
-
-    var errorDescription: String? {
-        switch self {
-        case .verificationFailed:
-            return "Transaction verification failed"
-        case .purchaseFailed:
-            return "Purchase failed"
-        case .productNotFound:
-            return "Product not found"
-        case .timeout:
-            return "Request timed out"
+extension StoreManager: PurchasesDelegate {
+    func purchases(_ purchases: Purchases, receivedUpdated customerInfo: CustomerInfo) {
+        Task { @MainActor in
+            await updateCustomerInfo(with: customerInfo)
         }
     }
 }
 
-// MARK: - Premium Features
+// MARK: - Premium Features (Keep existing enum)
 
 enum PremiumFeature {
     case unlimitedConversationStarters
@@ -397,52 +317,34 @@ enum PremiumFeature {
 
     var displayName: String {
         switch self {
-        case .unlimitedConversationStarters:
-            return "Unlimited Conversation Starters"
-        case .advancedProfileAnalysis:
-            return "Advanced Profile Analysis"
-        case .personalizedDatingStrategy:
-            return "Personalized Dating Strategy"
-        case .prioritySupport:
-            return "Priority Support"
-        case .adFree:
-            return "Ad-Free Experience"
-        case .aiPoweredSuggestions:
-            return "AI-Powered Suggestions"
+        case .unlimitedConversationStarters: return "Unlimited Conversation Starters"
+        case .advancedProfileAnalysis: return "Advanced Profile Analysis"
+        case .personalizedDatingStrategy: return "Personalized Dating Strategy"
+        case .prioritySupport: return "Priority Support"
+        case .adFree: return "Ad-Free Experience"
+        case .aiPoweredSuggestions: return "AI-Powered Suggestions"
         }
     }
 
     var description: String {
         switch self {
-        case .unlimitedConversationStarters:
-            return "Generate unlimited personalized conversation starters"
-        case .advancedProfileAnalysis:
-            return "Get detailed AI-powered feedback on your profile"
-        case .personalizedDatingStrategy:
-            return "Receive a custom dating strategy based on your goals"
-        case .prioritySupport:
-            return "Get faster responses from our support team"
-        case .adFree:
-            return "Enjoy the app without any advertisements"
-        case .aiPoweredSuggestions:
-            return "Get real-time AI-powered suggestions"
+        case .unlimitedConversationStarters: return "Generate unlimited personalized conversation starters"
+        case .advancedProfileAnalysis: return "Get detailed AI-powered feedback on your profile"
+        case .personalizedDatingStrategy: return "Receive a custom dating strategy based on your goals"
+        case .prioritySupport: return "Get faster responses from our support team"
+        case .adFree: return "Enjoy the app without any advertisements"
+        case .aiPoweredSuggestions: return "Get real-time AI-powered suggestions"
         }
     }
 
     var icon: String {
         switch self {
-        case .unlimitedConversationStarters:
-            return "sparkles"
-        case .advancedProfileAnalysis:
-            return "chart.bar.fill"
-        case .personalizedDatingStrategy:
-            return "target"
-        case .prioritySupport:
-            return "headphones"
-        case .adFree:
-            return "eye.slash.fill"
-        case .aiPoweredSuggestions:
-            return "brain.head.profile"
+        case .unlimitedConversationStarters: return "sparkles"
+        case .advancedProfileAnalysis: return "chart.bar.fill"
+        case .personalizedDatingStrategy: return "target"
+        case .prioritySupport: return "headphones"
+        case .adFree: return "eye.slash.fill"
+        case .aiPoweredSuggestions: return "brain.head.profile"
         }
     }
 }
