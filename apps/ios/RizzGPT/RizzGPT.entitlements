@@ -8,8 +8,9 @@
 	</array>
 	<key>com.apple.developer.associated-domains</key>
 	<array>
-		<string>applinks:sbhjbqbdtyyybiqsoxcr.supabase.co</string>
-		<string>webcredentials:example.com</string>
+		<string>applinks:cmwqzqxhyfqlpxnhszpo.supabase.co</string>
+		<string>applinks:www.rizzgpt.dev</string>
+		<string>applinks:rizzgpt.dev</string>
 	</array>
 </dict>
 </plist>

@@ -37,8 +37,8 @@ enum Config {
             return plistURL
         }
 
-        // Default to hardcoded value for backwards compatibility
-        return "https://cmwqzqxhyfqlpxnhszpo.supabase.co"
+        // Set SUPABASE_URL via environment or Info.plist; do not commit production URLs here
+        return ""
     }
 
     static var supabaseAnonKey: String {
@@ -50,8 +50,23 @@ enum Config {
             return plistKey
         }
 
-        // Default to hardcoded value - anon public key
-        return "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNtd3F6cXhoeWZxbHB4bmhzenBvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjI5NzE4MTMsImV4cCI6MjA3ODU0NzgxM30.gUvQwh0hck2VHi-GoRkQYiV0-GACjK68USNg9IT-rmA"
+        // Set SUPABASE_ANON_KEY via environment or Info.plist; do not commit production keys here
+        return ""
+    }
+
+    // MARK: - RevenueCat Configuration
+
+    static var revenueCatAPIKey: String {
+        if let envKey = ProcessInfo.processInfo.environment["REVENUECAT_API_KEY"], !envKey.isEmpty {
+            return envKey
+        }
+
+        if let plistKey = Bundle.main.object(forInfoDictionaryKey: "REVENUECAT_API_KEY") as? String, !plistKey.isEmpty {
+            return plistKey
+        }
+
+        // Fallback or placeholder
+        return ""
     }
 
     // MARK: - Feature Flags

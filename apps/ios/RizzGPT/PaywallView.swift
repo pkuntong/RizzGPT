@@ -6,14 +6,14 @@
 //
 
 import SwiftUI
-import StoreKit
+import RevenueCat
 
 struct PaywallView: View {
     @StateObject private var store = StoreManager.shared
     @EnvironmentObject var authService: AuthService
     @EnvironmentObject var analytics: AnalyticsService
     @Environment(\.dismiss) private var dismiss
-    @State private var selectedProduct: Product?
+    @State private var selectedPackage: Package?
     @State private var isPurchasing = false
     @State private var showError = false
     @State private var errorMessage = ""
@@ -52,11 +52,11 @@ struct PaywallView: View {
             // Track paywall view
             await analytics.track(.paywallViewed, category: .revenue, properties: [
                 "trigger": "direct_navigation",
-                "products_available": store.products.count
+                "offerings_available": store.offering != nil ? 1 : 0
             ])
 
-            if selectedProduct == nil, let firstProduct = store.products.first {
-                selectedProduct = firstProduct
+            if selectedPackage == nil, let firstPackage = store.offering?.availablePackages.first {
+                selectedPackage = firstPackage
             }
         }
     }
@@ -90,15 +90,15 @@ struct PaywallView: View {
         case .idle, .loading:
             loadingView
         case .loaded:
-            if !store.products.isEmpty {
-                productsView
+            if let offering = store.offering, !offering.availablePackages.isEmpty {
+                productsView(offering: offering)
             } else {
                 errorRetryView
             }
         case .failed(let errorMessage):
             ErrorStateView(errorMessage: errorMessage) {
                 Task {
-                    await store.loadProducts()
+                    await store.loadOfferings()
                 }
             }
         }
@@ -115,19 +115,19 @@ struct PaywallView: View {
         .padding()
     }
     
-    private var productsView: some View {
+    private func productsView(offering: Offering) -> some View {
         VStack(spacing: 16) {
             Text("Choose Your Plan")
                 .font(.headline)
                 .fontWeight(.semibold)
 
-            ForEach(store.products, id: \.id) { product in
+            ForEach(offering.availablePackages, id: \.identifier) { package in
                 SubscriptionCard(
-                    product: product,
-                    isSelected: selectedProduct?.id == product.id,
+                    package: package,
+                    isSelected: selectedPackage?.identifier == package.identifier,
                     store: store
                 ) {
-                    selectedProduct = product
+                    selectedPackage = package
                 }
             }
 
@@ -137,7 +137,7 @@ struct PaywallView: View {
                 showPromoInput: $showPromoInput,
                 store: store,
                 userId: authService.currentUser?.id.uuidString ?? "",
-                selectedProductId: selectedProduct?.id
+                selectedPackageId: selectedPackage?.identifier
             )
         }
         .padding(.horizontal)
@@ -146,17 +146,17 @@ struct PaywallView: View {
     private var errorRetryView: some View {
         ErrorStateView {
             Task {
-                await store.loadProducts()
+                await store.loadOfferings()
             }
         }
     }
     
     @ViewBuilder
     private var subscribeButtonSection: some View {
-        if let selectedProduct = selectedProduct {
+        if let selectedPackage = selectedPackage {
             Button(action: {
                 Task {
-                    await purchaseProduct(selectedProduct)
+                    await purchasePackage(selectedPackage)
                 }
             }) {
                 subscribeButtonContent
@@ -280,26 +280,24 @@ struct PaywallView: View {
         .padding(.horizontal)
     }
 
-    private func purchaseProduct(_ product: Product) async {
+    private func purchasePackage(_ package: Package) async {
         isPurchasing = true
 
         // Track subscription started
-        let subscriptionType = product.subscription != nil ? "\(product.subscription!.subscriptionPeriod.unit)" : "unknown"
         await analytics.track(.subscriptionStarted, category: .revenue, properties: [
-            "product_id": product.id,
-            "price": product.displayPrice,
-            "subscription_type": subscriptionType
+            "package_id": package.identifier,
+            "product_id": package.storeProduct.productIdentifier,
+            "price": package.localizedPriceString
         ])
 
         do {
-            let transaction = try await store.purchase(product)
-            if transaction != nil {
+            let customerInfo = try await store.purchase(package)
+            if customerInfo != nil {
                 // Track subscription completed
                 await analytics.track(.subscriptionCompleted, category: .revenue, properties: [
-                    "product_id": product.id,
-                    "price": product.displayPrice,
-                    "subscription_type": subscriptionType,
-                    "transaction_id": transaction?.id.description ?? "unknown"
+                    "package_id": package.identifier,
+                    "product_id": package.storeProduct.productIdentifier,
+                    "price": package.localizedPriceString
                 ])
 
                 // Track funnel step
@@ -314,7 +312,7 @@ struct PaywallView: View {
         } catch {
             // Track subscription failed
             await analytics.track(.subscriptionCancelled, category: .revenue, properties: [
-                "product_id": product.id,
+                "package_id": package.identifier,
                 "error": error.localizedDescription,
                 "cancellation_reason": "purchase_error"
             ])
@@ -364,14 +362,14 @@ struct FeatureRow: View {
 
 // MARK: - Subscription Card
 struct SubscriptionCard: View {
-    let product: Product
+    let package: Package
     let isSelected: Bool
     let store: StoreManager
     let action: () -> Void
 
     var isPopular: Bool {
         // Yearly subscription is marked as popular
-        product.id.contains("yearly")
+        package.packageType == .annual
     }
 
     var body: some View {
@@ -398,24 +396,22 @@ struct SubscriptionCard: View {
 
                 HStack {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(product.displayName)
+                        Text(package.storeProduct.localizedTitle)
                             .font(.headline)
                             .fontWeight(.semibold)
 
-                        if let period = store.subscriptionPeriod(for: product) {
-                            Text(period)
-                                .font(.subheadline)
-                                .foregroundColor(.secondary)
-                        }
+                        Text(package.storeProduct.localizedDescription)
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
                     }
 
                     Spacer()
 
                     VStack(alignment: .trailing, spacing: 4) {
                         // Show discounted price if promo code is applied
-                        if let priceInfo = store.calculateFinalPrice(for: product), priceInfo.discount > 0 {
+                        if let priceInfo = store.calculateFinalPrice(for: package), priceInfo.discount > 0 {
                             VStack(alignment: .trailing, spacing: 2) {
-                                Text(product.displayPrice)
+                                Text(package.localizedPriceString)
                                     .font(.caption)
                                     .strikethrough()
                                     .foregroundColor(.secondary)
@@ -432,7 +428,7 @@ struct SubscriptionCard: View {
                                     )
                             }
                         } else {
-                            Text(product.displayPrice)
+                            Text(package.localizedPriceString)
                                 .font(.title2)
                                 .fontWeight(.bold)
                                 .foregroundStyle(
@@ -444,7 +440,7 @@ struct SubscriptionCard: View {
                                 )
                         }
 
-                        if product.id.contains("yearly") {
+                        if package.packageType == .annual {
                             Text("Save 50%")
                                 .font(.caption)
                                 .fontWeight(.semibold)
@@ -558,7 +554,7 @@ struct PromoCodeSection: View {
     @Binding var showPromoInput: Bool
     @ObservedObject var store: StoreManager
     let userId: String
-    let selectedProductId: String?
+    let selectedPackageId: String?
 
     var body: some View {
         VStack(spacing: 12) {
@@ -606,7 +602,7 @@ struct PromoCodeSection: View {
 
                         Button(action: {
                             Task {
-                                let productType = selectedProductId?.contains("monthly") == true ? "premium_monthly" : "premium_yearly"
+                                let productType = selectedPackageId?.contains("monthly") == true ? "premium_monthly" : "premium_yearly"
                                 await store.validatePromoCode(promoCode, userId: userId, productType: productType)
                             }
                         }) {
@@ -740,11 +736,4 @@ struct StatBubble: View {
         }
         .frame(maxWidth: .infinity)
     }
-}
-
-#Preview {
-    PaywallView()
-        .environmentObject(AuthService.shared)
-        .environmentObject(DatabaseService.shared)
-        .environmentObject(RealtimeService.shared)
 }

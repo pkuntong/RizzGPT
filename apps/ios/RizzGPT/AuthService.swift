@@ -10,6 +10,7 @@ import Combine
 import Supabase
 import AuthenticationServices
 import LocalAuthentication
+import RevenueCat
 #if canImport(UIKit)
 import UIKit
 #endif
@@ -155,6 +156,9 @@ class AuthService: ObservableObject {
                     authState = .authenticated
                     debugLog("✅ User data loaded successfully")
 
+                    // Sync with RevenueCat
+                    Purchases.shared.logIn(session.user.id.uuidString) { _, _, _ in }
+
                     // Update last seen timestamp
                     await updateLastSeen()
                 } else {
@@ -204,6 +208,9 @@ class AuthService: ObservableObject {
         currentUser = nil
         session = nil
         authState = .unauthenticated
+
+        // Sync with RevenueCat
+        Purchases.shared.logOut { _, _ in }
 
         // Clear biometric credentials
         clearBiometricCredentials()
@@ -405,6 +412,9 @@ class AuthService: ObservableObject {
                             self.currentUser = user
                             authState = .authenticated
                             debugLog("✅ New user loaded successfully")
+
+                            // Sync with RevenueCat
+                            Purchases.shared.logIn(session.user.id.uuidString) { _, _, _ in }
                         } else {
                             throw SupabaseError.serverError("Failed to load newly created user")
                         }
@@ -623,6 +633,9 @@ class AuthService: ObservableObject {
             self.currentUser = finalUser
             authState = .authenticated
 
+            // Sync with RevenueCat
+            Purchases.shared.logIn(session.user.id.uuidString) { _, _, _ in }
+
             // Track login completed
             await AnalyticsService.shared.track(.loginCompleted, category: .onboarding, properties: [
                 "method": "email",
@@ -798,6 +811,9 @@ class AuthService: ObservableObject {
             authState = .authenticated
             debugLog("✅ Apple Sign-In successful for: \(finalUser.email)")
 
+            // Sync with RevenueCat
+            Purchases.shared.logIn(session.user.id.uuidString) { _, _, _ in }
+
         } catch {
             debugLog("Apple Sign-In error: \(error)")
             authState = .error(SupabaseError.serverError(error.localizedDescription))
@@ -892,6 +908,9 @@ class AuthService: ObservableObject {
                 self.currentUser = user
                 authState = .authenticated
                 debugLog("✅ User found in database")
+
+                // Sync with RevenueCat
+                Purchases.shared.logIn(session.user.id.uuidString) { _, _, _ in }
 
                 await updateLastSeen()
                 return

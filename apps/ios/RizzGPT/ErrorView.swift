@@ -2,8 +2,6 @@
 //  ErrorView.swift
 //  RizzGPT
 //
-//  Created by Claude Code on 10/15/25.
-//
 
 import SwiftUI
 

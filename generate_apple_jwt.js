@@ -2,60 +2,42 @@
 
 /**
  * Generate Apple Sign-In JWT for Supabase
- * 
+ *
+ * Do NOT commit real keys. Set environment variables:
+ *   APPLE_KEY_ID      - Key ID from Apple Developer (e.g. UJD92T64RK)
+ *   APPLE_PRIVATE_KEY - Full PEM string (-----BEGIN PRIVATE KEY----- ... -----END PRIVATE KEY-----)
+ *   APPLE_CLIENT_ID   - App bundle ID (e.g. paukuntong.RizzGPT1)
+ *
  * Usage:
- * node generate_apple_jwt.js YOUR_TEAM_ID
- * 
- * Example:
- * node generate_apple_jwt.js ABCD123456
+ *   APPLE_KEY_ID=xxx APPLE_PRIVATE_KEY="-----BEGIN..." APPLE_CLIENT_ID=your.bundle.id node generate_apple_jwt.js YOUR_TEAM_ID
+ *
+ * Or use a .env file (add to .gitignore) and run with dotenv.
  */
 
 const crypto = require('crypto');
 
-// Your credentials
-const KEY_ID = 'UJD92T64RK';
-const PRIVATE_KEY = `-----BEGIN PRIVATE KEY-----
-MIGTAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBHkwdwIBAQQgcm4lZYGB0VwWbHpB
-CSCh49gPyk/Uf37MafQ/5xJLEyGgCgYIKoZIzj0DAQehRANCAARE2OwrqUClWjP1
-O0OhmsnsiC2p/fhp2uCayQt7l8S40p68IsLgkmdkexrofI6zipYfOuN0TF0zFPSF
-HFZT5MHu
------END PRIVATE KEY-----`;
-const CLIENT_ID = 'paukuntong.RizzGPT1';
-
-// Get Team ID from command line argument
+const KEY_ID = process.env.APPLE_KEY_ID;
+const PRIVATE_KEY = process.env.APPLE_PRIVATE_KEY;
+const CLIENT_ID = process.env.APPLE_CLIENT_ID;
 const TEAM_ID = process.argv[2];
 
-if (!TEAM_ID) {
-    console.error('❌ Error: Team ID is required!');
-    console.error('');
-    console.error('Usage:');
-    console.error('  node generate_apple_jwt.js YOUR_TEAM_ID');
-    console.error('');
-    console.error('Find your Team ID at:');
-    console.error('  https://developer.apple.com/account');
-    console.error('  (Top right corner, 10 characters like ABCD123456)');
-    console.error('');
+function fail(msg) {
+    console.error('❌ ' + msg);
     process.exit(1);
 }
 
-// Create JWT
-const now = Math.floor(Date.now() / 1000);
-const expiresAt = now + (86400 * 180); // 180 days (max allowed)
+if (!TEAM_ID) {
+    console.error('Usage: node generate_apple_jwt.js YOUR_TEAM_ID');
+    console.error('Team ID: 10 characters from https://developer.apple.com/account');
+    fail('Team ID is required.');
+}
 
-const header = {
-    alg: 'ES256',
-    kid: KEY_ID
-};
+if (!KEY_ID || !PRIVATE_KEY || !CLIENT_ID) {
+    console.error('Set environment variables: APPLE_KEY_ID, APPLE_PRIVATE_KEY, APPLE_CLIENT_ID');
+    console.error('Never commit real keys to the repository.');
+    fail('Missing APPLE_KEY_ID, APPLE_PRIVATE_KEY, or APPLE_CLIENT_ID.');
+}
 
-const payload = {
-    iss: TEAM_ID,
-    iat: now,
-    exp: expiresAt,
-    aud: 'https://appleid.apple.com',
-    sub: CLIENT_ID
-};
-
-// Base64URL encode
 function base64url(data) {
     return Buffer.from(data)
         .toString('base64')
@@ -64,39 +46,38 @@ function base64url(data) {
         .replace(/=/g, '');
 }
 
-// Encode header and payload
+const now = Math.floor(Date.now() / 1000);
+const expiresAt = now + 86400 * 180;
+
+const header = { alg: 'ES256', kid: KEY_ID };
+const payload = {
+    iss: TEAM_ID,
+    iat: now,
+    exp: expiresAt,
+    aud: 'https://appleid.apple.com',
+    sub: CLIENT_ID
+};
+
 const encodedHeader = base64url(JSON.stringify(header));
 const encodedPayload = base64url(JSON.stringify(payload));
 const signingInput = `${encodedHeader}.${encodedPayload}`;
 
-// Sign with ES256
 const sign = crypto.createSign('SHA256');
 sign.update(signingInput);
 sign.end();
 
-const signature = sign.sign(PRIVATE_KEY);
-const encodedSignature = base64url(signature);
+let signature;
+try {
+    signature = sign.sign(PRIVATE_KEY);
+} catch (e) {
+    fail('Invalid APPLE_PRIVATE_KEY: ' + e.message);
+}
 
-// Generate JWT
-const jwt = `${signingInput}.${encodedSignature}`;
+const jwt = `${signingInput}.${base64url(signature)}`;
 
 console.log('');
-console.log('✅ Apple Sign-In JWT Generated Successfully!');
-console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-console.log('');
-console.log('📋 Copy this ENTIRE JWT and paste into Supabase "Secret Key" field:');
-console.log('');
+console.log('JWT (paste into Supabase Apple Sign-In Secret Key):');
 console.log(jwt);
 console.log('');
-console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+console.log('Expires: ' + new Date(expiresAt * 1000).toISOString());
 console.log('');
-console.log('⏱️  Token expires: ' + new Date(expiresAt * 1000).toISOString());
-console.log('');
-console.log('📝 Supabase Configuration:');
-console.log('   Client ID: paukuntong.RizzGPT1');
-console.log('   Secret Key: [JWT above]');
-console.log('   Redirect URI: paukuntong.rizzgpt://auth/callback');
-console.log('');
-console.log('✅ After pasting into Supabase, click Save and test!');
-console.log('');
-

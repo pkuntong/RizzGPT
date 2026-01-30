@@ -6,6 +6,8 @@
 //
 
 import SwiftUI
+import RevenueCat
+
 
 @main
 struct RizzGPTApp: App {
@@ -17,6 +19,14 @@ struct RizzGPTApp: App {
     @State private var referralCodeForBanner: String?
 
     init() {
+        // Initialize RevenueCat
+        #if DEBUG
+        Purchases.logLevel = .debug
+        #else
+        Purchases.logLevel = .warn
+        #endif
+        Purchases.configure(withAPIKey: Config.revenueCatAPIKey)
+
         // Start analytics session on app launch
         Task { @MainActor in
             AnalyticsService.shared.startNewSession()

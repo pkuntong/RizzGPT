@@ -220,19 +220,19 @@ class APIService {
         return content
     }
 
-    // MARK: - Alternative: Claude API (Anthropic)
+    // MARK: - Alternative: Anthropic API
 
-    private func callClaude(prompt: String, temperature: Double = 0.7) async throws -> String {
-        let claudeURL = "https://api.anthropic.com/v1/messages"
-        let claudeAPIKey = ProcessInfo.processInfo.environment["ANTHROPIC_API_KEY"] ?? ""
+    private func callAnthropic(prompt: String, temperature: Double = 0.7) async throws -> String {
+        let anthropicURL = "https://api.anthropic.com/v1/messages"
+        let anthropicAPIKey = ProcessInfo.processInfo.environment["ANTHROPIC_API_KEY"] ?? ""
 
-        guard !claudeAPIKey.isEmpty else {
+        guard !anthropicAPIKey.isEmpty else {
             throw APIError.missingAPIKey
         }
 
-        var request = URLRequest(url: URL(string: claudeURL)!)
+        var request = URLRequest(url: URL(string: anthropicURL)!)
         request.httpMethod = "POST"
-        request.setValue(claudeAPIKey, forHTTPHeaderField: "x-api-key")
+        request.setValue(anthropicAPIKey, forHTTPHeaderField: "x-api-key")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
 

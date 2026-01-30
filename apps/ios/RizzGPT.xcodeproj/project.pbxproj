@@ -12,6 +12,8 @@
 		6C1A475A2E9E0CFC00D57479 /* Realtime in Frameworks */ = {isa = PBXBuildFile; productRef = 6C1A47592E9E0CFC00D57479 /* Realtime */; };
 		6C1A475C2E9E0CFC00D57479 /* Storage in Frameworks */ = {isa = PBXBuildFile; productRef = 6C1A475B2E9E0CFC00D57479 /* Storage */; };
 		6C1A475E2E9E0CFC00D57479 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = 6C1A475D2E9E0CFC00D57479 /* Supabase */; };
+		6C227A592F109DE800056BCE /* RevenueCat in Frameworks */ = {isa = PBXBuildFile; productRef = 6C227A582F109DE800056BCE /* RevenueCat */; };
+		6C227A5B2F10A08300056BCE /* RevenueCatUI in Frameworks */ = {isa = PBXBuildFile; productRef = 6C227A5A2F10A08300056BCE /* RevenueCatUI */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -46,6 +48,8 @@
 			files = (
 				6C1A475E2E9E0CFC00D57479 /* Supabase in Frameworks */,
 				6C1A475C2E9E0CFC00D57479 /* Storage in Frameworks */,
+				6C227A5B2F10A08300056BCE /* RevenueCatUI in Frameworks */,
+				6C227A592F109DE800056BCE /* RevenueCat in Frameworks */,
 				6C1A475A2E9E0CFC00D57479 /* Realtime in Frameworks */,
 				6C1A47582E9E0CFC00D57479 /* PostgREST in Frameworks */,
 				6C1A47562E9E0CFC00D57479 /* Auth in Frameworks */,
@@ -104,6 +108,8 @@
 				6C1A47592E9E0CFC00D57479 /* Realtime */,
 				6C1A475B2E9E0CFC00D57479 /* Storage */,
 				6C1A475D2E9E0CFC00D57479 /* Supabase */,
+				6C227A582F109DE800056BCE /* RevenueCat */,
+				6C227A5A2F10A08300056BCE /* RevenueCatUI */,
 			);
 			productName = RizzGPT;
 			productReference = 6C333FB92E9C89C900FA030B /* RizzGPT.app */;
@@ -135,6 +141,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				6C2691EC2E9DEABD0097AEDA /* XCRemoteSwiftPackageReference "supabase-swift" */,
+				6C227A572F10979E00056BCE /* XCRemoteSwiftPackageReference "purchases-ios" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 6C333FBA2E9C89C900FA030B /* Products */;
@@ -292,7 +299,7 @@
 				AUTOMATION_APPLE_EVENTS = NO;
 				CODE_SIGN_ENTITLEMENTS = RizzGPT/RizzGPT.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 7;
+				CURRENT_PROJECT_VERSION = 8;
 				DEVELOPMENT_TEAM = FQR3RAH9NH;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -306,6 +313,7 @@
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = RizzGPT/Info.plist;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.social-networking";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "RizzGPT needs access to your photos to help you optimize your dating profile with AI-powered feedback.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
@@ -321,7 +329,7 @@
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.0.5;
+				MARKETING_VERSION = 1.0.7;
 				PRODUCT_BUNDLE_IDENTIFIER = paukuntong.RizzGPT1;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -353,7 +361,7 @@
 				AUTOMATION_APPLE_EVENTS = NO;
 				CODE_SIGN_ENTITLEMENTS = RizzGPT/RizzGPT.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 7;
+				CURRENT_PROJECT_VERSION = 8;
 				DEVELOPMENT_TEAM = FQR3RAH9NH;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -367,6 +375,7 @@
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = RizzGPT/Info.plist;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.social-networking";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "RizzGPT needs access to your photos to help you optimize your dating profile with AI-powered feedback.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
@@ -382,7 +391,7 @@
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.0.5;
+				MARKETING_VERSION = 1.0.7;
 				PRODUCT_BUNDLE_IDENTIFIER = paukuntong.RizzGPT1;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -429,6 +438,14 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
+		6C227A572F10979E00056BCE /* XCRemoteSwiftPackageReference "purchases-ios" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/RevenueCat/purchases-ios.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 5.53.0;
+			};
+		};
 		6C2691EC2E9DEABD0097AEDA /* XCRemoteSwiftPackageReference "supabase-swift" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/supabase/supabase-swift";
@@ -464,6 +481,16 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 6C2691EC2E9DEABD0097AEDA /* XCRemoteSwiftPackageReference "supabase-swift" */;
 			productName = Supabase;
+		};
+		6C227A582F109DE800056BCE /* RevenueCat */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 6C227A572F10979E00056BCE /* XCRemoteSwiftPackageReference "purchases-ios" */;
+			productName = RevenueCat;
+		};
+		6C227A5A2F10A08300056BCE /* RevenueCatUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 6C227A572F10979E00056BCE /* XCRemoteSwiftPackageReference "purchases-ios" */;
+			productName = RevenueCatUI;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
