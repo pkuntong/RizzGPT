@@ -18,6 +18,7 @@
 
 /* Begin PBXFileReference section */
 		6C333FB92E9C89C900FA030B /* RizzGPT.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = RizzGPT.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		6C4444022E9C89CA00FA030B /* Secrets.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Secrets.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -70,6 +71,7 @@
 			isa = PBXGroup;
 			children = (
 				6C333FBB2E9C89C900FA030B /* RizzGPT */,
+				6C4444022E9C89CA00FA030B /* Secrets.xcconfig */,
 				6C1A47542E9E0CFC00D57479 /* Frameworks */,
 				6C333FBA2E9C89C900FA030B /* Products */,
 			);
@@ -90,6 +92,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 6C333FC42E9C89CA00FA030B /* Build configuration list for PBXNativeTarget "RizzGPT" */;
 			buildPhases = (
+				6C4444012E9C89CA00FA030B /* Load .env into Secrets.xcconfig */,
 				6C333FB52E9C89C900FA030B /* Sources */,
 				6C333FB62E9C89C900FA030B /* Frameworks */,
 				6C333FB72E9C89C900FA030B /* Resources */,
@@ -152,6 +155,30 @@
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		6C4444012E9C89CA00FA030B /* Load .env into Secrets.xcconfig */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"${SRCROOT}/scripts/load_env_into_xcconfig.sh",
+				"${SRCROOT}/../../.env",
+			);
+			name = "Load .env into Secrets.xcconfig";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"${SRCROOT}/Secrets.xcconfig",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "sh \"${SRCROOT}/scripts/load_env_into_xcconfig.sh\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXResourcesBuildPhase section */
 		6C333FB72E9C89C900FA030B /* Resources */ = {
@@ -292,6 +319,7 @@
 		};
 		6C333FC52E9C89CA00FA030B /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 6C4444022E9C89CA00FA030B /* Secrets.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
@@ -310,10 +338,15 @@
 				ENABLE_RESOURCE_ACCESS_CONTACTS = NO;
 				ENABLE_RESOURCE_ACCESS_LOCATION = NO;
 				ENABLE_RESOURCE_ACCESS_PHOTO_LIBRARY = NO;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = RizzGPT/Info.plist;
+				INFOPLIST_KEY_GROQ_API_KEY = "$(GROQ_API_KEY)";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.social-networking";
+				INFOPLIST_KEY_REVENUECAT_API_KEY = "$(REVENUECAT_API_KEY)";
+				INFOPLIST_KEY_SUPABASE_ANON_KEY = "$(SUPABASE_ANON_KEY)";
+				INFOPLIST_KEY_SUPABASE_URL = "$(SUPABASE_URL)";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "RizzGPT needs access to your photos to help you optimize your dating profile with AI-powered feedback.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
@@ -354,6 +387,7 @@
 		};
 		6C333FC62E9C89CA00FA030B /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 6C4444022E9C89CA00FA030B /* Secrets.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
@@ -372,10 +406,15 @@
 				ENABLE_RESOURCE_ACCESS_CONTACTS = NO;
 				ENABLE_RESOURCE_ACCESS_LOCATION = NO;
 				ENABLE_RESOURCE_ACCESS_PHOTO_LIBRARY = NO;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = RizzGPT/Info.plist;
+				INFOPLIST_KEY_GROQ_API_KEY = "$(GROQ_API_KEY)";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.social-networking";
+				INFOPLIST_KEY_REVENUECAT_API_KEY = "$(REVENUECAT_API_KEY)";
+				INFOPLIST_KEY_SUPABASE_ANON_KEY = "$(SUPABASE_ANON_KEY)";
+				INFOPLIST_KEY_SUPABASE_URL = "$(SUPABASE_URL)";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "RizzGPT needs access to your photos to help you optimize your dating profile with AI-powered feedback.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
