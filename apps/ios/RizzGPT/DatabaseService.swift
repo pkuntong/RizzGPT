@@ -64,64 +64,6 @@ class DatabaseService: ObservableObject {
         }
     }
 
-    private struct ConversationStarterInsert: Encodable {
-        let userId: String
-        let matchName: String
-        let matchBio: String
-        let matchInterests: [String]
-        let attentionGrabber: String
-        let tone: String
-        let generatedOpener: String
-        let successRate: Int
-        let isFavorite: Bool
-        let wasUsed: Bool
-
-        enum CodingKeys: String, CodingKey {
-            case userId = "user_id"
-            case matchName = "match_name"
-            case matchBio = "match_bio"
-            case matchInterests = "match_interests"
-            case attentionGrabber = "attention_grabber"
-            case tone
-            case generatedOpener = "generated_opener"
-            case successRate = "success_rate"
-            case isFavorite = "is_favorite"
-            case wasUsed = "was_used"
-        }
-    }
-
-    private struct AISuggestionData: Codable {
-        let text: String
-        let confidence: Double
-        let reasoning: String
-    }
-
-    private struct ChatResponseInsert: Encodable {
-        let userId: String
-        let conversationId: String?
-        let conversationContext: String
-        let lastMessage: String
-        let responseContext: String
-        let desiredTone: String
-        let aiSuggestions: [AISuggestionData]
-        let selectedSuggestionIndex: Int?
-        let wasUsed: Bool
-        let gotReply: Bool?
-
-        enum CodingKeys: String, CodingKey {
-            case userId = "user_id"
-            case conversationId = "conversation_id"
-            case conversationContext = "conversation_context"
-            case lastMessage = "last_message"
-            case responseContext = "response_context"
-            case desiredTone = "desired_tone"
-            case aiSuggestions = "ai_suggestions"
-            case selectedSuggestionIndex = "selected_suggestion_index"
-            case wasUsed = "was_used"
-            case gotReply = "got_reply"
-        }
-    }
-
     private struct WeeklyGoalInsert: Codable {
         let title: String
         let description: String
@@ -287,12 +229,6 @@ class DatabaseService: ObservableObject {
             throw SupabaseError.notAuthenticated
         }
 
-        // For testing purposes, always use mock profile update
-        print("⚠️ Using mock profile update (testing mode)")
-        return
-
-        // Original Supabase code (commented out for testing)
-        /*
         do {
             let update = ProfileUpdate(
                 bio: bio,
@@ -323,7 +259,6 @@ class DatabaseService: ObservableObject {
             self.error = SupabaseError.networkError(error)
             throw self.error!
         }
-        */
     }
 
     func uploadProfilePhoto(imageData: Data, order: Int) async throws -> String {
@@ -331,13 +266,6 @@ class DatabaseService: ObservableObject {
             throw SupabaseError.notAuthenticated
         }
 
-        // For testing purposes, always use mock photo upload
-        print("⚠️ Using mock photo upload (testing mode)")
-        let mockUrl = "https://mock-photos.supabase.co/profile-photos/\(userId.uuidString)/photo_\(order)_\(UUID().uuidString).jpg"
-        return mockUrl
-
-        // Original Supabase code (commented out for testing)
-        /*
         do {
             // Upload to Supabase Storage
             let fileName = "\(userId.uuidString)/photo_\(order)_\(UUID().uuidString).jpg"
@@ -362,7 +290,6 @@ class DatabaseService: ObservableObject {
             print("❌ Failed to upload photo: \(error)")
             throw SupabaseError.serverError("Failed to upload photo")
         }
-        */
     }
 
     func updatePhotosData(photosData: [ProfilePhotoData]) async throws {
@@ -371,13 +298,6 @@ class DatabaseService: ObservableObject {
         }
 
         do {
-            // For testing purposes, always use mock photo data update
-            print("⚠️ Using mock photo data update (testing mode)")
-            return
-
-            // Original Supabase code (commented out for testing)
-            /*
-            // Create update struct
             struct ProfilePhotosUpdate: Codable {
                 let photosData: [ProfilePhotoData]
                 let photoCount: Int
@@ -403,7 +323,6 @@ class DatabaseService: ObservableObject {
                 .execute()
 
             print("✅ Updated photos_data with \(photosData.count) photos")
-            */
         } catch {
             print("❌ Failed to update photos data: \(error)")
             throw SupabaseError.serverError("Failed to update profile photos")
@@ -416,16 +335,19 @@ class DatabaseService: ObservableObject {
         }
 
         do {
-            // Extract path from URL
+            // Storage objects live at "<userId>/<fileName>" inside the bucket,
+            // so take everything after the bucket segment of the public URL.
             guard let urlObj = URL(string: url),
-                  let pathComponents = urlObj.pathComponents.last else {
+                  let bucketIndex = urlObj.pathComponents.firstIndex(of: "profile-photos"),
+                  bucketIndex + 1 < urlObj.pathComponents.count else {
                 throw SupabaseError.serverError("Invalid photo URL")
             }
+            let storagePath = urlObj.pathComponents[(bucketIndex + 1)...].joined(separator: "/")
 
             // Delete from storage
             try await client.storage
                 .from("profile-photos")
-                .remove(paths: [pathComponents])
+                .remove(paths: [storagePath])
 
             print("✅ Deleted photo from storage")
         } catch {
@@ -490,11 +412,6 @@ class DatabaseService: ObservableObject {
         }
     }
 
-    func updateConversation(conversationId: UUID, updates: [String: Any]) async throws {
-        // TODO: Not currently used - will implement with proper Codable types when needed
-        throw SupabaseError.serverError("updateConversation not yet implemented")
-    }
-
     func deleteConversation(conversationId: UUID) async throws {
         do {
             try await client
@@ -529,59 +446,6 @@ class DatabaseService: ObservableObject {
 
             self.conversationStarters = starters
             return starters
-        } catch {
-            self.error = SupabaseError.networkError(error)
-            throw self.error!
-        }
-    }
-
-    func generateConversationStarter(
-        matchName: String,
-        matchBio: String?,
-        matchInterests: [String],
-        attentionGrabber: String?,
-        tone: String = "flirty"
-    ) async throws -> SupabaseConversationStarter {
-        guard let userId = authService.currentUser?.id else {
-            throw SupabaseError.notAuthenticated
-        }
-
-        // Check AI request limit
-        guard await authService.canMakeAIRequest() else {
-            throw SupabaseError.rateLimitExceeded
-        }
-
-        do {
-            // Call database function to increment AI request counter
-            try await client.rpc("increment_ai_requests", params: ["user_uuid": userId.uuidString]).execute()
-
-            // TODO: Replace with actual AI service call
-            let mockOpener = "Hey \(matchName)! I noticed you're into \(matchInterests.first ?? "adventure"). What's your favorite spot?"
-            let mockSuccessRate = Int.random(in: 65...85)
-
-            let newStarter = ConversationStarterInsert(
-                userId: userId.uuidString,
-                matchName: matchName,
-                matchBio: matchBio ?? "",
-                matchInterests: matchInterests,
-                attentionGrabber: attentionGrabber ?? "",
-                tone: tone,
-                generatedOpener: mockOpener,
-                successRate: mockSuccessRate,
-                isFavorite: false,
-                wasUsed: false
-            )
-
-            let starter: SupabaseConversationStarter = try await client
-                .from("conversation_starters")
-                .insert(newStarter)
-                .select()
-                .single()
-                .execute()
-                .value
-
-            conversationStarters.insert(starter, at: 0)
-            return starter
         } catch {
             self.error = SupabaseError.networkError(error)
             throw self.error!
@@ -653,62 +517,6 @@ class DatabaseService: ObservableObject {
 
             self.chatResponses = responses
             return responses
-        } catch {
-            self.error = SupabaseError.networkError(error)
-            throw self.error!
-        }
-    }
-
-    func generateChatResponse(
-        conversationId: UUID?,
-        conversationContext: String,
-        lastMessage: String,
-        responseContext: String,
-        desiredTone: String
-    ) async throws -> SupabaseChatResponse {
-        guard let userId = authService.currentUser?.id else {
-            throw SupabaseError.notAuthenticated
-        }
-
-        // Check AI request limit
-        guard await authService.canMakeAIRequest() else {
-            throw SupabaseError.rateLimitExceeded
-        }
-
-        do {
-            // Call database function to increment AI request counter
-            try await client.rpc("increment_ai_requests", params: ["user_uuid": userId.uuidString]).execute()
-
-            // TODO: Replace with actual AI service call
-            let mockSuggestions = [
-                AISuggestionData(text: "That's amazing! Tell me more about what got you into that.", confidence: 0.85, reasoning: "Shows genuine interest"),
-                AISuggestionData(text: "I love that! We should definitely explore that together sometime.", confidence: 0.78, reasoning: "Forward but not pushy"),
-                AISuggestionData(text: "You have great taste! What's next on your list?", confidence: 0.72, reasoning: "Keeps conversation flowing")
-            ]
-
-            let newResponse = ChatResponseInsert(
-                userId: userId.uuidString,
-                conversationId: conversationId?.uuidString,
-                conversationContext: conversationContext,
-                lastMessage: lastMessage,
-                responseContext: responseContext,
-                desiredTone: desiredTone,
-                aiSuggestions: mockSuggestions,
-                selectedSuggestionIndex: nil,
-                wasUsed: false,
-                gotReply: nil
-            )
-
-            let response: SupabaseChatResponse = try await client
-                .from("chat_responses")
-                .insert(newResponse)
-                .select()
-                .single()
-                .execute()
-                .value
-
-            chatResponses.insert(response, at: 0)
-            return response
         } catch {
             self.error = SupabaseError.networkError(error)
             throw self.error!

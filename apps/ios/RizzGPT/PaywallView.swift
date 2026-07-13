@@ -30,7 +30,7 @@ struct PaywallView: View {
     ]
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             scrollContent
                 .navigationTitle("Premium")
                 .navigationBarTitleDisplayMode(.inline)
@@ -66,7 +66,6 @@ struct PaywallView: View {
             VStack(spacing: 32) {
                 headerSection
                 featuresListSection
-                socialProofSection
                 subscriptionOptionsSection
                 subscribeButtonSection
                 restoreButton
@@ -254,32 +253,6 @@ struct PaywallView: View {
         .padding(.horizontal)
     }
 
-    private var socialProofSection: some View {
-        VStack(spacing: 16) {
-            Text("Join 1,247 users who improved their dating")
-                .font(.subheadline.bold())
-                .foregroundColor(.primary)
-
-            HStack(spacing: 20) {
-                StatBubble(icon: "heart.fill", value: "3X", label: "More Matches", color: .pink)
-                StatBubble(icon: "message.fill", value: "87%", label: "Response Rate", color: .blue)
-                StatBubble(icon: "star.fill", value: "4.8", label: "App Rating", color: .yellow)
-            }
-
-            // Mini testimonial
-            Text("\"Went from 2 to 6 matches/week in 2 weeks!\" - Alex M.")
-                .font(.caption)
-                .italic()
-                .foregroundColor(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal)
-        }
-        .padding()
-        .background(Color(.systemGray6))
-        .cornerRadius(16)
-        .padding(.horizontal)
-    }
-
     private func purchasePackage(_ package: Package) async {
         isPurchasing = true
 
@@ -441,7 +414,7 @@ struct SubscriptionCard: View {
                         }
 
                         if package.packageType == .annual {
-                            Text("Save 50%")
+                            Text("Best value")
                                 .font(.caption)
                                 .fontWeight(.semibold)
                                 .foregroundColor(.green)
@@ -705,35 +678,3 @@ struct PromoCodeSection: View {
     }
 }
 
-// MARK: - Stat Bubble Component
-
-struct StatBubble: View {
-    let icon: String
-    let value: String
-    let label: String
-    let color: Color
-
-    var body: some View {
-        VStack(spacing: 8) {
-            ZStack {
-                Circle()
-                    .fill(color.opacity(0.15))
-                    .frame(width: 50, height: 50)
-
-                Image(systemName: icon)
-                    .font(.title3)
-                    .foregroundColor(color)
-            }
-
-            Text(value)
-                .font(.headline.bold())
-                .foregroundColor(.primary)
-
-            Text(label)
-                .font(.caption2)
-                .foregroundColor(.secondary)
-                .multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity)
-    }
-}

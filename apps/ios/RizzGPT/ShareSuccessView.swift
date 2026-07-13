@@ -14,7 +14,7 @@ struct ShareSuccessView: View {
     @State private var isSharing = false
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             ScrollView {
                 VStack(spacing: 24) {
                     // Preview of shareable card

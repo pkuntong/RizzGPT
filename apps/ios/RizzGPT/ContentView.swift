@@ -1,7 +1,7 @@
 //
 //  ContentView.swift
 //  RizzGPT
-//r
+//
 //  Created by Pau Kuntong on 10/12/25.
 //
 
@@ -25,12 +25,10 @@ struct ContentView: View {
                     LoginView()
                 } else {
                     LoadingView()
-                        .onAppear {
+                        .task {
                             // Set timeout to prevent infinite loading
-                            Task {
-                                try? await Task.sleep(nanoseconds: 5_000_000_000) // 5 seconds
-                                loadingTimeout = true
-                            }
+                            try? await Task.sleep(nanoseconds: 5_000_000_000) // 5 seconds
+                            loadingTimeout = true
                         }
                 }
 
@@ -65,75 +63,76 @@ struct ContentView: View {
 
 struct LoadingView: View {
     var body: some View {
-        VStack(spacing: 20) {
-            ProgressView()
-                .progressViewStyle(.circular)
-                .scaleEffect(1.5)
+        ZStack {
+            LaunchScreenView()
 
-            Text("RizzGPT")
-                .font(.system(size: 36, weight: .bold))
-                .foregroundStyle(
-                    LinearGradient(
-                        colors: [.purple, .pink],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
-                )
-
-            Text("Loading...")
-                .font(.caption)
-                .foregroundColor(.secondary)
+            VStack {
+                Spacer()
+                ProgressView()
+                    .progressViewStyle(.circular)
+                    .tint(.white)
+                    .scaleEffect(1.3)
+                    .padding(.bottom, 80)
+            }
         }
     }
 }
 
 // MARK: - Main Tab View
 
+/// Tab indices used by in-app navigation and deep links
+/// (see `Notification.Name.navigateToTab`).
+enum AppTab {
+    static let home = 0
+    static let profile = 1
+    static let chat = 2
+    static let starters = 3
+    static let success = 4
+}
+
 struct MainTabView: View {
-    @State private var selectedTab = 0
+    @State private var selectedTab = AppTab.home
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            HomeView()
+            HomeView(selectedTab: $selectedTab)
                 .tabItem {
                     Label("Home", systemImage: "house.fill")
                 }
-                .tag(0)
+                .tag(AppTab.home)
 
             EnhancedProfileOptimizerView()
                 .tabItem {
                     Label("Profile", systemImage: "person.circle.fill")
                 }
-                .tag(1)
+                .tag(AppTab.profile)
 
             EnhancedChatAssistantView()
                 .tabItem {
                     Label("Chat", systemImage: "message.fill")
                 }
-                .tag(2)
+                .tag(AppTab.chat)
 
             ConversationStarterView()
                 .tabItem {
                     Label("Starters", systemImage: "sparkles")
                 }
-                .tag(3)
+                .tag(AppTab.starters)
 
             SuccessTrackerView()
                 .tabItem {
                     Label("Success", systemImage: "chart.line.uptrend.xyaxis")
                 }
-                .tag(4)
-
-            DatingStrategyView(selectedTab: $selectedTab)
-                .tabItem {
-                    Label("Strategy", systemImage: "lightbulb.fill")
-                }
-                .tag(5)
+                .tag(AppTab.success)
         }
-        .navigationViewStyle(.stack)  // Force stack style for all tabs on iPad
         .tint(Color.purple)
         .onAppear {
             setupTabBarAppearance()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .navigateToTab)) { notification in
+            if let tab = notification.object as? Int, (AppTab.home...AppTab.success).contains(tab) {
+                selectedTab = tab
+            }
         }
     }
 
@@ -146,9 +145,7 @@ struct MainTabView: View {
         appearance.stackedLayoutAppearance.selected.titleTextAttributes = [.foregroundColor: UIColor.systemPurple]
 
         UITabBar.appearance().standardAppearance = appearance
-        if #available(iOS 15.0, *) {
-            UITabBar.appearance().scrollEdgeAppearance = appearance
-        }
+        UITabBar.appearance().scrollEdgeAppearance = appearance
     }
 }
 

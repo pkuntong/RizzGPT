@@ -15,7 +15,7 @@ struct OnboardingFlow: View {
     @State private var selectedGoal: DatingGoal = .notSure
     @State private var showValidationError = false
 
-    private let totalPages = 6 // Welcome + 3 Features + Testimonials + Signup
+    private let totalPages = 6 // Welcome + 3 Features + How It Works + Signup
 
     var body: some View {
         ZStack {
@@ -81,8 +81,8 @@ struct OnboardingFlow: View {
                 )
                 .tag(3)
 
-                // Page 4: Testimonials
-                TestimonialCarouselView()
+                // Page 4: How it works
+                HowItWorksView()
                     .tag(4)
 
                 // Page 5: Sign Up
@@ -158,18 +158,31 @@ struct OnboardingFlow: View {
     }
 
     private func handleSignUp() {
-        guard !name.isEmpty && !age.isEmpty && Int(age) != nil else {
+        guard !name.isEmpty, let ageValue = Int(age), (18...120).contains(ageValue) else {
             withAnimation {
                 showValidationError = true
             }
             return
         }
 
-        // Save user data
+        // Save user data locally
         UserDefaults.standard.set(name, forKey: "userName")
         UserDefaults.standard.set(age, forKey: "userAge")
         UserDefaults.standard.set(selectedGoal.rawValue, forKey: "userGoal")
         UserDefaults.standard.set(true, forKey: "hasCompletedOnboarding")
+
+        // Persist onboarding completion to the user's account
+        let goal = selectedGoal.rawValue
+        Task {
+            do {
+                try await AuthService.shared.completeOnboarding(age: ageValue, datingGoal: goal)
+            } catch {
+                debugLog("⚠️ Failed to sync onboarding to account: \(error)")
+            }
+            await AnalyticsService.shared.track(.onboardingCompleted, category: .onboarding, properties: [
+                "dating_goal": goal
+            ])
+        }
 
         // Dismiss with animation
         withAnimation(.spring(response: 0.6, dampingFraction: 0.8)) {
@@ -380,7 +393,7 @@ struct SignUpScreen: View {
                     }
 
                     if showValidationError {
-                        Text("Please fill in all fields")
+                        Text("Please enter your name and a valid age (18+)")
                             .font(.caption)
                             .foregroundColor(.red)
                             .transition(.opacity)
@@ -418,7 +431,8 @@ struct SignUpScreen: View {
     }
 
     private var isFormValid: Bool {
-        !name.isEmpty && !age.isEmpty && Int(age) != nil
+        guard !name.isEmpty, let ageValue = Int(age) else { return false }
+        return (18...120).contains(ageValue)
     }
 }
 

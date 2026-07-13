@@ -78,6 +78,22 @@ struct SettingsView: View {
                 }
             }
 
+            // Referral Section
+            Section(header: Text("Invite Friends")) {
+                NavigationLink(destination: ReferralView()) {
+                    HStack {
+                        Image(systemName: "gift.fill")
+                            .foregroundColor(.green)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Referral Program")
+                            Text("Share RizzGPT and earn rewards")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                }
+            }
+
             // Privacy Section
             Section(header: Text("Privacy")) {
                 Link(destination: URL(string: "https://www.rizzgpt.dev/privacy")!) {
@@ -122,7 +138,7 @@ struct SettingsView: View {
                 HStack {
                     Text("Version")
                     Spacer()
-                    Text("1.0")
+                    Text(appVersion)
                         .foregroundColor(.secondary)
                 }
             }
@@ -162,6 +178,12 @@ struct SettingsView: View {
         }
     }
 
+    private var appVersion: String {
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String
+        return build.map { "\(version) (\($0))" } ?? version
+    }
+
     private func handleBiometricToggle(enabled: Bool) {
         if enabled {
             // Check if credentials are already saved
@@ -199,7 +221,7 @@ struct SettingsView: View {
 }
 
 #Preview {
-    NavigationView {
+    NavigationStack {
         SettingsView()
             .environmentObject(AuthService.shared)
     }

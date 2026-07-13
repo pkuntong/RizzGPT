@@ -15,6 +15,8 @@ struct LoginView: View {
     @State private var fullName = ""
     @State private var isSignUp = false
     @State private var showError = false
+    @State private var authErrorMessage: String?
+    @State private var showInfo = false
     @State private var showResetPassword = false
     @State private var showEmailVerification = false
     @State private var showFaceIDSetup = false
@@ -28,7 +30,7 @@ struct LoginView: View {
     @State private var hasAttemptedSubmit = false
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             ZStack {
                 // Background to fill entire screen
                 Color(UIColor.systemBackground)
@@ -250,11 +252,17 @@ struct LoginView: View {
             .alert("Error", isPresented: $showError) {
                 Button("OK", role: .cancel) { }
             } message: {
-                if let error = authService.error?.localizedDescription {
-                    Text(error)
-                } else {
-                    Text("An error occurred. Please try again.")
+                Text(authErrorMessage ?? "An error occurred. Please try again.")
+            }
+            .alert("Heads Up", isPresented: $showInfo) {
+                Button("OK", role: .cancel) {
+                    authService.infoMessage = nil
                 }
+            } message: {
+                Text(authService.infoMessage ?? "")
+            }
+            .onReceive(authService.$infoMessage) { message in
+                showInfo = message != nil
             }
             .alert("Sign Up Complete!", isPresented: $showEmailVerification) {
                 Button("Got it!", role: .cancel) {
@@ -279,7 +287,6 @@ struct LoginView: View {
                 canUseBiometrics = await authService.canUseBiometrics()
             }
         }
-        .navigationViewStyle(.stack)  // Force stack style for iPad (prevents split-view)
     }
 
     private var isFormValid: Bool {
@@ -349,6 +356,7 @@ struct LoginView: View {
                     if errorMessage.contains("check your email") || errorMessage.contains("confirm your account") {
                         showEmailVerification = true
                     } else {
+                        authErrorMessage = errorMessage
                         showError = true
                     }
                 }
@@ -370,6 +378,7 @@ struct LoginView: View {
                     } catch {
                         debugLog("Apple Sign-In error: \(error)")
                         await MainActor.run {
+                            authErrorMessage = error.localizedDescription
                             showError = true
                         }
                     }
@@ -379,12 +388,14 @@ struct LoginView: View {
                 }
             } else {
                 debugLog("Failed to get Apple ID credential")
+                authErrorMessage = "Could not read your Apple ID credential. Please try again."
                 showError = true
             }
         case .failure(let error):
             debugLog("Apple Sign-In failed: \(error)")
             // Don't show error for user cancellation
             if (error as NSError).code != ASAuthorizationError.canceled.rawValue {
+                authErrorMessage = error.localizedDescription
                 showError = true
             }
         }
@@ -398,6 +409,7 @@ struct LoginView: View {
             } catch {
                 debugLog("Biometric authentication error: \(error)")
                 await MainActor.run {
+                    authErrorMessage = error.localizedDescription
                     showError = true
                 }
             }
@@ -457,7 +469,7 @@ struct PasswordResetSheet: View {
     @State private var errorMessage = ""
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             VStack(spacing: 24) {
                 Text("Enter your email address and we'll send you a link to reset your password.")
                     .font(.subheadline)

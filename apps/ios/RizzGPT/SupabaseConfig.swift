@@ -10,7 +10,17 @@ import Supabase
 
 /// Supabase configuration and client setup
 enum SupabaseConfig {
-    static let url = URL(string: Config.supabaseURL)!
+    /// Resolved Supabase URL. Falls back to a placeholder instead of crashing
+    /// at launch when SUPABASE_URL is missing or malformed — requests will
+    /// fail with a network error the UI can surface and retry.
+    static let url: URL = {
+        if !Config.supabaseURL.isEmpty, let url = URL(string: Config.supabaseURL) {
+            return url
+        }
+        assertionFailure("SUPABASE_URL is not configured — set it via .env / Secrets.xcconfig")
+        return URL(string: "https://not-configured.supabase.co")!
+    }()
+
     static let anonKey = Config.supabaseAnonKey
 
     /// Shared Supabase client instance

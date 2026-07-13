@@ -23,7 +23,7 @@ struct BetaFeedbackView: View {
     var currentScreen: String = "Unknown"
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             Form {
                 // Feedback Type
                 Section {

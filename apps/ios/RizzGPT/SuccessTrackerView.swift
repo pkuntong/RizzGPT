@@ -16,7 +16,7 @@ struct SuccessTrackerView: View {
     @State private var showUpdateMetrics = false
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             ZStack {
                 // Background gradient
                 LinearGradient(

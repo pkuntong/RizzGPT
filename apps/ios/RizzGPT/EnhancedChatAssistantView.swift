@@ -25,7 +25,7 @@ struct EnhancedChatAssistantView: View {
     @State private var showPaywall = false
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             ScrollView {
                 VStack(spacing: 24) {
                     // Header Section
@@ -236,7 +236,6 @@ struct EnhancedChatAssistantView: View {
                 PaywallView()
             }
         }
-        .navigationViewStyle(.stack)  // Force stack style for iPad (prevents split-view)
     }
 
     private func generateResponses() {
@@ -276,21 +275,32 @@ struct EnhancedChatAssistantView: View {
                 print("⚠️ Failed to track AI request: \(error)")
             }
 
-            // Simulate AI analysis (TODO: Replace with actual Groq API call)
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
-
-            let templates = ResponseGenerator.getTemplates(for: context, tone: selectedTone)
-            let responses = templates.map { template in
-                ResponseSuggestion(
-                    text: template.text,
-                    tone: template.tone,
-                    successProbability: template.successRate,
-                    context: template.context
+            // Generate suggestions with the AI, falling back to curated
+            // templates when no API key is configured or the request fails.
+            let responses: [ResponseSuggestion]
+            let insights: String
+            var usedAI = false
+            do {
+                let result = try await APIService.shared.generateResponseSuggestions(
+                    conversationText: conversationText,
+                    tone: selectedTone,
+                    context: context
                 )
+                responses = result.suggestions
+                insights = result.insights
+                usedAI = true
+            } catch {
+                debugLog("⚠️ AI generation failed (\(error)), falling back to templates")
+                responses = ResponseGenerator.getTemplates(for: context, tone: selectedTone).map { template in
+                    ResponseSuggestion(
+                        text: template.text,
+                        tone: template.tone,
+                        successProbability: template.successRate,
+                        context: template.context
+                    )
+                }
+                insights = ResponseGenerator.generateInsights(for: context, tone: selectedTone)
             }
-
-            // Generate insights
-            let insights = ResponseGenerator.generateInsights(for: context, tone: selectedTone)
 
             await MainActor.run {
                 withAnimation(.spring(response: 0.6, dampingFraction: 0.8)) {
@@ -308,7 +318,8 @@ struct EnhancedChatAssistantView: View {
                 "context": "\(context)",
                 "tone": "\(selectedTone)",
                 "responses_count": responses.count,
-                "response_time_ms": Int(responseTime * 1000)
+                "response_time_ms": Int(responseTime * 1000),
+                "used_ai": usedAI
             ])
 
             // Track AI request with standardized metrics
@@ -319,7 +330,8 @@ struct EnhancedChatAssistantView: View {
                 properties: [
                     "context": "\(context)",
                     "tone": "\(selectedTone)",
-                    "responses_generated": responses.count
+                    "responses_generated": responses.count,
+                    "used_ai": usedAI
                 ]
             )
         }

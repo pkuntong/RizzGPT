@@ -23,9 +23,10 @@ class AuthService: ObservableObject {
     @Published var session: Auth.Session?
     @Published var authState: AuthState = .loading
     @Published var error: SupabaseError?
+    /// Non-error notices to surface to the user (e.g. "email confirmed").
+    @Published var infoMessage: String?
 
     private let client = SupabaseConfig.client
-    private let biometricContext = LAContext()
 
     enum AuthState {
         case loading
@@ -479,37 +480,6 @@ class AuthService: ObservableObject {
         }
     }
     
-    private func createMockUserFromSignUp(email: String, fullName: String) async {
-        let mockUser = SupabaseUser(
-            id: UUID(),
-            email: email,
-            fullName: fullName,
-            age: nil,
-            datingGoals: nil,
-            subscriptionStatus: "free",
-            subscriptionExpiresAt: nil,
-            trialEndsAt: nil,
-            isTrialUsed: false,
-            totalAiRequests: 0,
-            dailyAiRequests: 0,
-            lastRequestDate: nil,
-            createdAt: Date(),
-            updatedAt: Date(),
-            lastSeenAt: Date(),
-            preferredTone: nil,
-            notificationEnabled: true,
-            darkModeEnabled: false,
-            onboardingCompleted: false,
-            onboardingStep: 0,
-            referralCode: nil,
-            referredBy: nil,
-            referralCount: 0
-        )
-        
-        self.currentUser = mockUser
-        authState = .authenticated
-    }
-
     func signIn(email: String, password: String) async throws {
         // Validate inputs before attempting signin
         let emailValidation = validateEmail(email)
@@ -688,37 +658,6 @@ class AuthService: ObservableObject {
         }
     }
     
-    private func createMockUserFromEmail(_ email: String) async {
-        let mockUser = SupabaseUser(
-            id: UUID(),
-            email: email,
-            fullName: "Test User",
-            age: nil,
-            datingGoals: nil,
-            subscriptionStatus: "free",
-            subscriptionExpiresAt: nil,
-            trialEndsAt: nil,
-            isTrialUsed: false,
-            totalAiRequests: 0,
-            dailyAiRequests: 0,
-            lastRequestDate: nil,
-            createdAt: Date(),
-            updatedAt: Date(),
-            lastSeenAt: Date(),
-            preferredTone: nil,
-            notificationEnabled: true,
-            darkModeEnabled: false,
-            onboardingCompleted: false,
-            onboardingStep: 0,
-            referralCode: nil,
-            referredBy: nil,
-            referralCount: 0
-        )
-        
-        self.currentUser = mockUser
-        authState = .authenticated
-    }
-
     func resetPassword(email: String) async throws {
         try await client.auth.resetPasswordForEmail(email)
     }
@@ -814,6 +753,9 @@ class AuthService: ObservableObject {
             // Sync with RevenueCat
             Purchases.shared.logIn(session.user.id.uuidString) { _, _, _ in }
 
+            // Apply any referral code received before sign-in
+            await applyPendingReferralCode()
+
         } catch {
             debugLog("Apple Sign-In error: \(error)")
             authState = .error(SupabaseError.serverError(error.localizedDescription))
@@ -821,41 +763,6 @@ class AuthService: ObservableObject {
         }
     }
     
-    private func createMockUserFromAppleCredential(_ credential: ASAuthorizationAppleIDCredential) async {
-        let fullName = [credential.fullName?.givenName, credential.fullName?.familyName]
-            .compactMap { $0 }
-            .joined(separator: " ")
-        
-        let mockUser = SupabaseUser(
-            id: UUID(),
-            email: credential.email ?? "apple.user@example.com",
-            fullName: fullName.isEmpty ? "Apple User" : fullName,
-            age: nil,
-            datingGoals: nil,
-            subscriptionStatus: "free",
-            subscriptionExpiresAt: nil,
-            trialEndsAt: nil,
-            isTrialUsed: false,
-            totalAiRequests: 0,
-            dailyAiRequests: 0,
-            lastRequestDate: nil,
-            createdAt: Date(),
-            updatedAt: Date(),
-            lastSeenAt: Date(),
-            preferredTone: nil,
-            notificationEnabled: true,
-            darkModeEnabled: false,
-            onboardingCompleted: false,
-            onboardingStep: 0,
-            referralCode: nil,
-            referredBy: nil,
-            referralCount: 0
-        )
-        
-        self.currentUser = mockUser
-        authState = .authenticated
-    }
-
     func signInWithGoogle() async throws {
         debugLog("🔑 Starting Google Sign-In via Supabase OAuth")
 
@@ -913,6 +820,7 @@ class AuthService: ObservableObject {
                 Purchases.shared.logIn(session.user.id.uuidString) { _, _, _ in }
 
                 await updateLastSeen()
+                await applyPendingReferralCode()
                 return
             }
 
@@ -923,6 +831,7 @@ class AuthService: ObservableObject {
                 self.currentUser = createdUser
                 authState = .authenticated
                 await updateLastSeen()
+                await applyPendingReferralCode()
                 debugLog("✅ User record created and fetched")
                 return
             }
@@ -953,8 +862,10 @@ class AuthService: ObservableObject {
     // MARK: - Biometric Authentication
 
     func canUseBiometrics() async -> Bool {
+        // LAContext instances cannot be reliably reused across evaluations,
+        // so create a fresh one for every check.
         var error: NSError?
-        return biometricContext.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error)
+        return LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error)
     }
 
     func signInWithBiometrics() async throws {
@@ -969,7 +880,7 @@ class AuthService: ObservableObject {
 
         // Request biometric authentication
         do {
-            try await biometricContext.evaluatePolicy(
+            try await LAContext().evaluatePolicy(
                 .deviceOwnerAuthenticationWithBiometrics,
                 localizedReason: "Sign in to RizzGPT"
             )
@@ -1004,7 +915,7 @@ class AuthService: ObservableObject {
     }
 
     func authenticateWithBiometrics() async throws {
-        let context = biometricContext
+        let context = LAContext()
         var error: NSError?
 
         guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error) else {
@@ -1047,30 +958,6 @@ class AuthService: ObservableObject {
         }
     }
 
-    private func fetchUserByEmail(email: String) async throws -> SupabaseUser? {
-        debugLog("🔍 Fetching user data by email: \(email)")
-
-        do {
-            let response: [SupabaseUser] = try await client
-                .from("users")
-                .select()
-                .eq("email", value: email)
-                .execute()
-                .value
-
-            if let user = response.first {
-                debugLog("✅ Found user with email \(email), ID: \(user.id)")
-                return user
-            } else {
-                debugLog("ℹ️ No user data found for email: \(email)")
-                return nil
-            }
-        } catch {
-            debugLog("❌ Failed to fetch user by email. Error: \(error)")
-            throw error
-        }
-    }
-
     private func syncUserIdByEmail(email: String, newUserId: UUID) async throws -> Bool {
         debugLog("🔄 Calling database function to sync user ID for email: \(email)")
 
@@ -1102,61 +989,6 @@ class AuthService: ObservableObject {
             return false
         } catch {
             debugLog("❌ Failed to call sync function. Error: \(error)")
-            throw error
-        }
-    }
-
-    private func updateUserIdInDatabase(oldId: String, newId: String) async throws {
-        debugLog("🔄 Syncing user ID from \(oldId) to \(newId)")
-
-        do {
-            // First, fetch the existing user data
-            let response: [SupabaseUser] = try await client
-                .from("users")
-                .select()
-                .eq("id", value: oldId)
-                .execute()
-                .value
-
-            guard let existingUser = response.first else {
-                debugLog("❌ No existing user found with old ID")
-                throw SupabaseError.serverError("User not found")
-            }
-
-            // Delete the old record
-            try await client
-                .from("users")
-                .delete()
-                .eq("id", value: oldId)
-                .execute()
-
-            debugLog("✅ Deleted old user record")
-
-            // Create new record with correct ID but same data
-            let newUser = UserInsert(
-                id: newId,
-                email: existingUser.email,
-                fullName: existingUser.fullName ?? "User",
-                subscriptionStatus: existingUser.subscriptionStatus,
-                isTrialUsed: existingUser.isTrialUsed,
-                totalAiRequests: existingUser.totalAiRequests,
-                dailyAiRequests: existingUser.dailyAiRequests,
-                notificationEnabled: existingUser.notificationEnabled,
-                darkModeEnabled: existingUser.darkModeEnabled,
-                onboardingCompleted: existingUser.onboardingCompleted,
-                onboardingStep: existingUser.onboardingStep,
-                referralCode: existingUser.referralCode ?? generateReferralCode(),
-                referralCount: existingUser.referralCount
-            )
-
-            try await client
-                .from("users")
-                .insert(newUser)
-                .execute()
-
-            debugLog("✅ Successfully synced user ID to match auth.users")
-        } catch {
-            debugLog("❌ Failed to sync user ID. Error: \(error)")
             throw error
         }
     }
@@ -1221,12 +1053,6 @@ class AuthService: ObservableObject {
         }
     }
 
-    func updateUserProfile(updates: [String: Any]) async throws {
-        // TODO: Convert to proper Codable type when needed
-        // This method is not currently used, will be implemented with proper types later
-        throw SupabaseError.serverError("updateUserProfile needs Codable implementation")
-    }
-
     private func updateLastSeen() async {
         guard let userId = currentUser?.id else { return }
 
@@ -1237,11 +1063,46 @@ class AuthService: ObservableObject {
             .execute()
     }
 
-    func completeOnboarding() async throws {
-        try await updateUserProfile(updates: [
-            "onboarding_completed": true,
-            "onboarding_step": 5
-        ])
+    /// Persists onboarding completion (and optional basics collected during
+    /// onboarding) to the user record.
+    func completeOnboarding(age: Int? = nil, datingGoal: String? = nil) async throws {
+        guard let userId = currentUser?.id else { return }
+
+        struct OnboardingUpdate: Encodable {
+            let onboardingCompleted: Bool
+            let onboardingStep: Int
+            let age: Int?
+            let datingGoals: [String]?
+
+            enum CodingKeys: String, CodingKey {
+                case onboardingCompleted = "onboarding_completed"
+                case onboardingStep = "onboarding_step"
+                case age
+                case datingGoals = "dating_goals"
+            }
+        }
+
+        let update = OnboardingUpdate(
+            onboardingCompleted: true,
+            onboardingStep: 5,
+            age: age,
+            datingGoals: datingGoal.map { [$0] }
+        )
+
+        try await client
+            .from("users")
+            .update(update)
+            .eq("id", value: userId.uuidString)
+            .execute()
+
+        // Keep the local user object in sync
+        if var user = currentUser {
+            user.onboardingCompleted = true
+            user.onboardingStep = 5
+            if let age { user.age = age }
+            if let datingGoal { user.datingGoals = [datingGoal] }
+            currentUser = user
+        }
     }
 
     // MARK: - Subscription Status
@@ -1400,12 +1261,15 @@ class AuthService: ObservableObject {
 
 // MARK: - Keychain Helper
 
-class KeychainHelper {
+enum KeychainHelper {
     static func save(key: String, data: Data) {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrAccount as String: key,
-            kSecValueData as String: data
+            kSecValueData as String: data,
+            // Credentials never leave this device and are only readable
+            // while it is unlocked.
+            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
         ]
 
         SecItemDelete(query as CFDictionary)

@@ -13,7 +13,7 @@ struct TestimonialPromptView: View {
     let onSubmit: () -> Void
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             ScrollView {
                 VStack(spacing: 32) {
                     Spacer()

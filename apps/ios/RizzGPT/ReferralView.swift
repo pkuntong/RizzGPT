@@ -13,45 +13,44 @@ struct ReferralView: View {
     @EnvironmentObject var analytics: AnalyticsService
     @State private var showShareSheet = false
 
+    // Designed to be pushed inside an existing navigation stack
+    // (e.g. from Settings).
     var body: some View {
-        NavigationView {
-            ScrollView {
-                VStack(spacing: 32) {
-                    // Header
-                    headerSection
+        ScrollView {
+            VStack(spacing: 32) {
+                // Header
+                headerSection
 
-                    // Referral code card
-                    if let code = viewModel.referralCode {
-                        referralCodeCard(code: code)
-                    }
-
-                    // How it works
-                    howItWorksSection
-
-                    // Stats
-                    if viewModel.totalReferrals > 0 {
-                        statsSection
-                    }
-
-                    // Referral history
-                    if !viewModel.referrals.isEmpty {
-                        referralHistorySection
-                    }
-
-                    // Pending rewards
-                    if !viewModel.pendingRewards.isEmpty {
-                        pendingRewardsSection
-                    }
+                // Referral code card
+                if let code = viewModel.referralCode {
+                    referralCodeCard(code: code)
                 }
-                .padding()
+
+                // How it works
+                howItWorksSection
+
+                // Stats
+                if viewModel.totalReferrals > 0 {
+                    statsSection
+                }
+
+                // Referral history
+                if !viewModel.referrals.isEmpty {
+                    referralHistorySection
+                }
+
+                // Pending rewards
+                if !viewModel.pendingRewards.isEmpty {
+                    pendingRewardsSection
+                }
             }
-            .navigationTitle("Referral Program")
-            .navigationBarTitleDisplayMode(.large)
-            .refreshable {
-                await viewModel.loadReferralData()
-            }
+            .padding()
         }
-        .withBetaFeedback(screen: "Referral")
+        .navigationTitle("Referral Program")
+        .navigationBarTitleDisplayMode(.large)
+        .refreshable {
+            await viewModel.loadReferralData()
+        }
         .task {
             await analytics.trackScreen("Referral")
             await viewModel.loadReferralData()
@@ -532,5 +531,5 @@ struct ReferralReward: Identifiable {
 // MARK: - Preview
 
 #Preview {
-    ReferralView()
+    NavigationStack { ReferralView() }
 }

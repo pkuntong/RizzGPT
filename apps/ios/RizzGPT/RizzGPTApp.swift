@@ -27,10 +27,8 @@ struct RizzGPTApp: App {
         #endif
         Purchases.configure(withAPIKey: Config.revenueCatAPIKey)
 
-        // Start analytics session on app launch
-        Task { @MainActor in
-            AnalyticsService.shared.startNewSession()
-        }
+        // Note: the analytics session is started by the didBecomeActive
+        // notification, which also fires on first launch.
     }
 
     var body: some Scene {
@@ -157,7 +155,7 @@ struct RizzGPTApp: App {
 
                     // Show success message to user
                     DispatchQueue.main.async {
-                        authService.error = SupabaseError.serverError("✅ Email confirmed! You can now sign in with your credentials.")
+                        authService.infoMessage = "Email confirmed! You can now sign in with your credentials."
                     }
                 }
 
@@ -190,7 +188,7 @@ struct RizzGPTApp: App {
         switch action {
         case "success":
             // Navigate to Success Tracker tab
-            NotificationCenter.default.post(name: .navigateToTab, object: 3)
+            NotificationCenter.default.post(name: .navigateToTab, object: 4)
 
         case "referral":
             // Navigate to Profile tab (where referral view is)
@@ -201,7 +199,7 @@ struct RizzGPTApp: App {
             NotificationCenter.default.post(name: .navigateToTab, object: 1)
 
         case "home":
-            // Navigate to Chat tab
+            // Navigate to Home tab
             NotificationCenter.default.post(name: .navigateToTab, object: 0)
 
         default:
@@ -235,7 +233,7 @@ struct RizzGPTApp: App {
             NotificationCenter.default.post(name: .navigateToTab, object: 1)
 
         case "/success":
-            NotificationCenter.default.post(name: .navigateToTab, object: 3)
+            NotificationCenter.default.post(name: .navigateToTab, object: 4)
 
         default:
             break

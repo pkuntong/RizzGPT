@@ -25,7 +25,7 @@ struct EnhancedProfileOptimizerView: View {
     @State private var showUploadError = false
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             ScrollView {
                 VStack(spacing: 24) {
                     // Header
@@ -148,7 +148,6 @@ struct EnhancedProfileOptimizerView: View {
                 loadExistingProfile()
             }
         }
-        .navigationViewStyle(.stack)
     }
 
     private func loadExistingProfile() {
@@ -186,38 +185,44 @@ struct EnhancedProfileOptimizerView: View {
         isUploadingPhotos = true
 
         Task {
+            // Persist photos and bio, but never let a save failure block the
+            // analysis itself — surface it as a non-fatal alert instead.
             do {
-                // Upload photos if any are selected
                 if !selectedPhotos.isEmpty {
                     try await uploadPhotos()
                 }
 
-                // Update bio if changed
                 if !bio.isEmpty {
-                    try await databaseService.updateProfile(bio: bio)
-                }
-
-                // Simulate AI analysis
-                await MainActor.run {
-                    isUploadingPhotos = false
-                }
-
-                try await Task.sleep(nanoseconds: 2_500_000_000) // 2.5 seconds
-
-                await MainActor.run {
-                    analysisResult = ProfileAnalysisResult.mockResult()
-
-                    withAnimation(.spring(response: 0.8, dampingFraction: 0.8)) {
-                        isAnalyzing = false
-                        showResults = true
-                    }
+                    try await databaseService.updateProfile(bio: bio, bioCharCount: bio.count)
                 }
             } catch {
+                debugLog("⚠️ Failed to save profile changes: \(error)")
                 await MainActor.run {
-                    isAnalyzing = false
-                    isUploadingPhotos = false
                     uploadError = error.localizedDescription
                     showUploadError = true
+                }
+            }
+
+            await MainActor.run {
+                isUploadingPhotos = false
+            }
+
+            // Analyze with the AI, falling back to a generic sample result
+            // when no API key is configured or the request fails.
+            let result: ProfileAnalysisResult
+            do {
+                result = try await APIService.shared.analyzeProfile(bio: bio, photoCount: selectedPhotos.count)
+            } catch {
+                debugLog("⚠️ AI profile analysis failed (\(error)), using sample result")
+                result = ProfileAnalysisResult.mockResult()
+            }
+
+            await MainActor.run {
+                analysisResult = result
+
+                withAnimation(.spring(response: 0.8, dampingFraction: 0.8)) {
+                    isAnalyzing = false
+                    showResults = true
                 }
             }
         }
@@ -302,7 +307,7 @@ struct PhotoUploadSection: View {
         .sheet(isPresented: $showingPhotoPicker) {
             PhotoPicker(selectedImage: $pickedImage)
         }
-        .onChange(of: pickedImage) { newImage in
+        .onChange(of: pickedImage) { _, newImage in
             if let image = newImage, let index = selectedPhotoIndex {
                 addPhoto(image: image, at: index)
                 pickedImage = nil

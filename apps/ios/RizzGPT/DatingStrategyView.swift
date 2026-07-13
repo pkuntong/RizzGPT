@@ -7,7 +7,19 @@
 
 import SwiftUI
 
+/// Standalone wrapper with its own navigation stack (used in previews).
+/// Inside the app the content is pushed from Home via `DatingStrategyContent`.
 struct DatingStrategyView: View {
+    @Binding var selectedTab: Int
+
+    var body: some View {
+        NavigationStack {
+            DatingStrategyContent(selectedTab: $selectedTab)
+        }
+    }
+}
+
+struct DatingStrategyContent: View {
     @Binding var selectedTab: Int
     @AppStorage("hasCompletedAssessment") private var hasCompletedAssessment = false
     @AppStorage("userExperienceLevel") private var userExperienceLevel = ""
@@ -17,29 +29,27 @@ struct DatingStrategyView: View {
     @State private var selectedDashboardTab: DashboardTab = .overview
 
     var body: some View {
-        NavigationView {
-            Group {
-                if hasCompletedAssessment {
-                    PersonalizedDashboard(selectedTab: $selectedDashboardTab, mainTabSelection: $selectedTab)
-                } else {
-                    AssessmentPromptView(showAssessment: $showAssessment)
-                }
-            }
-            .navigationTitle("Dating Strategy")
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    if hasCompletedAssessment {
-                        Button(action: { showAssessment = true }) {
-                            Image(systemName: "arrow.clockwise")
-                        }
-                    }
-                }
-            }
-            .sheet(isPresented: $showAssessment) {
-                AssessmentView(isPresented: $showAssessment, hasCompleted: $hasCompletedAssessment)
+        Group {
+            if hasCompletedAssessment {
+                PersonalizedDashboard(selectedTab: $selectedDashboardTab, mainTabSelection: $selectedTab)
+            } else {
+                AssessmentPromptView(showAssessment: $showAssessment)
             }
         }
-        .navigationViewStyle(.stack)  // Force stack style for iPad (prevents split-view)
+        .navigationTitle("Dating Strategy")
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                if hasCompletedAssessment {
+                    Button(action: { showAssessment = true }) {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                    .accessibilityLabel("Retake assessment")
+                }
+            }
+        }
+        .sheet(isPresented: $showAssessment) {
+            AssessmentView(isPresented: $showAssessment, hasCompleted: $hasCompletedAssessment)
+        }
     }
 }
 
@@ -121,7 +131,7 @@ struct AssessmentView: View {
     let questions = DatingAssessmentQuestions.allQuestions
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             VStack(spacing: 32) {
                 // Progress Bar
                 VStack(spacing: 8) {

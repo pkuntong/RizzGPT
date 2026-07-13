@@ -4,166 +4,119 @@
 //
 //  Created by Pau Kuntong on 11/13/25.
 //
+//  Onboarding "How it works" screen. Replaces an earlier fabricated
+//  testimonial carousel — user-generated success stories should come from
+//  the in-app testimonial flow (TestimonialPromptView) once real ones exist.
+//
 
 import SwiftUI
 
-struct TestimonialCarouselView: View {
-    @State private var currentIndex = 0
-
-    let testimonials = [
-        Testimonial(
-            name: "Alex M.",
-            result: "3X MORE MATCHES",
-            quote: "Went from 2 matches/week to 6. The conversation starters actually work!",
-            improvement: "200%",
-            timeframe: "2 weeks",
-            avatar: "👨‍💼"
+struct HowItWorksView: View {
+    private let steps = [
+        HowItWorksStep(
+            number: 1,
+            icon: "person.crop.circle.badge.checkmark",
+            title: "Polish your profile",
+            description: "Upload your photos and bio to get AI feedback and concrete rewrites that make your profile stand out.",
+            color: .purple
         ),
-        Testimonial(
-            name: "Jordan K.",
-            result: "FIRST DATE IN MONTHS",
-            quote: "Finally got a date after 3 months of nothing. The profile feedback was game-changing.",
-            improvement: "∞",
-            timeframe: "3 weeks",
-            avatar: "👩‍🎨"
+        HowItWorksStep(
+            number: 2,
+            icon: "message.badge.filled.fill",
+            title: "Start better conversations",
+            description: "Generate openers tailored to each match, and get reply suggestions whenever a chat stalls.",
+            color: .pink
         ),
-        Testimonial(
-            name: "Sam P.",
-            result: "10X RESPONSE RATE",
-            quote: "My messages actually get responses now. The chat assistant is like having a wingman.",
-            improvement: "900%",
-            timeframe: "1 month",
-            avatar: "👨‍🔬"
-        ),
-        Testimonial(
-            name: "Casey T.",
-            result: "FOUND A RELATIONSHIP",
-            quote: "Used RizzGPT for 6 weeks and met someone amazing. Now we're 3 months strong!",
-            improvement: "∞",
-            timeframe: "6 weeks",
-            avatar: "👩‍💻"
+        HowItWorksStep(
+            number: 3,
+            icon: "chart.line.uptrend.xyaxis",
+            title: "Track what works",
+            description: "Log your matches, replies, and dates each week and watch your numbers improve as you apply the advice.",
+            color: .blue
         )
     ]
 
     var body: some View {
-        VStack(spacing: 32) {
-            Text("Real Results from Real Users")
-                .font(.title.bold())
-                .multilineTextAlignment(.center)
-                .padding(.horizontal)
+        ScrollView {
+            VStack(spacing: 32) {
+                Spacer(minLength: 60)
 
-            TabView(selection: $currentIndex) {
-                ForEach(0..<testimonials.count, id: \.self) { index in
-                    TestimonialCard(testimonial: testimonials[index])
-                        .tag(index)
+                Text("How RizzGPT Works")
+                    .font(.title.bold())
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal)
+
+                VStack(spacing: 20) {
+                    ForEach(steps, id: \.number) { step in
+                        HowItWorksCard(step: step)
+                    }
                 }
-            }
-            .tabViewStyle(.page(indexDisplayMode: .always))
-            .frame(height: 400)
+                .padding(.horizontal, 24)
 
-            Text("Join 1,247 users who improved their dating")
-                .font(.caption)
-                .foregroundColor(.secondary)
+                Text("Your conversations stay private — analysis happens only when you ask for it.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 40)
+
+                Spacer(minLength: 120)
+            }
+            .padding(.vertical)
         }
-        .padding()
     }
 }
 
-struct TestimonialCard: View {
-    let testimonial: Testimonial
+private struct HowItWorksStep {
+    let number: Int
+    let icon: String
+    let title: String
+    let description: String
+    let color: Color
+}
+
+private struct HowItWorksCard: View {
+    let step: HowItWorksStep
 
     var body: some View {
-        VStack(spacing: 20) {
-            // Avatar
-            Text(testimonial.avatar)
-                .font(.system(size: 60))
-                .frame(width: 100, height: 100)
-                .background(
-                    Circle()
-                        .fill(
-                            LinearGradient(
-                                colors: [.purple.opacity(0.2), .pink.opacity(0.2)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                )
+        HStack(alignment: .top, spacing: 16) {
+            ZStack {
+                Circle()
+                    .fill(step.color.opacity(0.15))
+                    .frame(width: 56, height: 56)
 
-            // Badge
-            Text(testimonial.result)
-                .font(.caption.bold())
-                .foregroundColor(.white)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                .background(
-                    LinearGradient(
-                        colors: [.green, .mint],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
-                )
-                .cornerRadius(20)
+                Image(systemName: step.icon)
+                    .font(.title2)
+                    .foregroundColor(step.color)
+            }
+            .accessibilityHidden(true)
 
-            // Quote
-            Text("\"\(testimonial.quote)\"")
-                .font(.body)
-                .italic()
-                .multilineTextAlignment(.center)
-                .foregroundColor(.primary)
-                .padding(.horizontal, 24)
-                .lineLimit(4)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Step \(step.number)")
+                    .font(.caption.bold())
+                    .foregroundColor(step.color)
 
-            // Stats
-            HStack(spacing: 40) {
-                VStack(spacing: 4) {
-                    Text(testimonial.improvement)
-                        .font(.title.bold())
-                        .foregroundStyle(
-                            LinearGradient(
-                                colors: [.green, .mint],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-                    Text("IMPROVEMENT")
-                        .font(.caption2)
-                        .foregroundColor(.secondary)
-                }
+                Text(step.title)
+                    .font(.headline)
 
-                VStack(spacing: 4) {
-                    Text(testimonial.timeframe)
-                        .font(.title3.bold())
-                        .foregroundColor(.purple)
-                    Text("TIMEFRAME")
-                        .font(.caption2)
-                        .foregroundColor(.secondary)
-                }
+                Text(step.description)
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
-            // Attribution
-            Text("— \(testimonial.name)")
-                .font(.caption)
-                .foregroundColor(.secondary)
+            Spacer(minLength: 0)
         }
-        .padding(24)
-        .background(Color(.systemGray6))
-        .cornerRadius(20)
-        .shadow(color: .black.opacity(0.05), radius: 10, x: 0, y: 5)
-        .padding(.horizontal)
+        .padding()
+        .background(
+            RoundedRectangle(cornerRadius: 16)
+                .fill(Color(.systemBackground))
+                .shadow(color: .black.opacity(0.08), radius: 8, x: 0, y: 4)
+        )
     }
-}
-
-struct Testimonial {
-    let name: String
-    let result: String
-    let quote: String
-    let improvement: String
-    let timeframe: String
-    let avatar: String
 }
 
 // MARK: - Preview
 
 #Preview {
-    TestimonialCarouselView()
+    HowItWorksView()
 }

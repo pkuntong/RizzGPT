@@ -18,7 +18,7 @@ struct BaselineSetupView: View {
     @State private var isLoading = false
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             ZStack {
                 // Background
                 LinearGradient(
@@ -209,7 +209,7 @@ struct UpdateMetricsView: View {
     @State private var isLoading = false
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             ZStack {
                 LinearGradient(
                     colors: [Color.purple.opacity(0.1), Color.pink.opacity(0.05)],

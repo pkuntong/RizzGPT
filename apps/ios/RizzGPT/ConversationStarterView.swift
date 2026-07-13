@@ -23,7 +23,7 @@ struct ConversationStarterView: View {
     @State private var showPaywall = false
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             ScrollView {
                 VStack(spacing: 24) {
                     // Header
@@ -140,7 +140,6 @@ struct ConversationStarterView: View {
                 .ignoresSafeArea()
             )
         }
-        .navigationViewStyle(.stack)  // Force stack style for iPad (prevents split-view)
         .withBetaFeedback(screen: "ConversationStarter")
         .onAppear {
             Task {
@@ -185,18 +184,28 @@ struct ConversationStarterView: View {
                 print("⚠️ Failed to track AI request: \(error)")
             }
 
-            // Simulate API call (TODO: Replace with actual Groq API call)
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
-
-            let templates = OpenerGenerator.getTemplates(for: attentionGrabber, interests: interests)
-            let openers = templates.map { template in
-                ConversationOpener(
-                    text: template.text.replacingOccurrences(of: "{name}", with: matchName)
-                        .replacingOccurrences(of: "{interest}", with: interests.isEmpty ? "that" : interests),
-                    explanation: template.explanation,
-                    successRate: template.successRate,
-                    category: template.category
+            // Generate openers with the AI, falling back to curated templates
+            // when no API key is configured or the request fails.
+            let openers: [ConversationOpener]
+            var usedAI = false
+            do {
+                openers = try await APIService.shared.generateConversationStarters(
+                    matchName: matchName,
+                    interests: interests,
+                    attentionGrabber: attentionGrabber
                 )
+                usedAI = true
+            } catch {
+                debugLog("⚠️ AI generation failed (\(error)), falling back to templates")
+                openers = OpenerGenerator.getTemplates(for: attentionGrabber, interests: interests).map { template in
+                    ConversationOpener(
+                        text: template.text.replacingOccurrences(of: "{name}", with: matchName)
+                            .replacingOccurrences(of: "{interest}", with: interests.isEmpty ? "that" : interests),
+                        explanation: template.explanation,
+                        successRate: template.successRate,
+                        category: template.category
+                    )
+                }
             }
 
             await MainActor.run {
@@ -212,7 +221,8 @@ struct ConversationStarterView: View {
                 "attention_grabber": "\(attentionGrabber)",
                 "openers_count": openers.count,
                 "has_interests": !interests.isEmpty,
-                "response_time_ms": Int(responseTime * 1000)
+                "response_time_ms": Int(responseTime * 1000),
+                "used_ai": usedAI
             ])
 
             // Track AI request with standardized metrics
@@ -222,7 +232,8 @@ struct ConversationStarterView: View {
                 responseTime: responseTime,
                 properties: [
                     "attention_grabber": "\(attentionGrabber)",
-                    "openers_generated": openers.count
+                    "openers_generated": openers.count,
+                    "used_ai": usedAI
                 ]
             )
         }

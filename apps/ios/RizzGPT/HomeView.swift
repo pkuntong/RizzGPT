@@ -10,10 +10,27 @@ import SwiftUI
 struct HomeView: View {
     @EnvironmentObject var authService: AuthService
     @EnvironmentObject var databaseService: DatabaseService
+    @Binding var selectedTab: Int
     @State private var showPaywall = false
 
+    private var isPremium: Bool {
+        authService.checkSubscriptionStatus()
+    }
+
+    private var requestsLeftToday: Int {
+        guard let user = authService.currentUser else { return 0 }
+        // The daily counter resets on the first request of a new day, so a
+        // stale count from yesterday means the full allowance is available.
+        let today = Calendar.current.startOfDay(for: Date())
+        let lastRequestDate = user.lastRequestDate ?? .distantPast
+        if !Calendar.current.isDate(lastRequestDate, inSameDayAs: today) {
+            return 3
+        }
+        return max(0, 3 - user.dailyAiRequests)
+    }
+
     var body: some View {
-        NavigationView {
+        NavigationStack {
             ScrollView {
                 VStack(spacing: 20) {
                     // Header section with user greeting
@@ -27,24 +44,25 @@ struct HomeView: View {
                                     endPoint: .bottomTrailing
                                 )
                             )
+                            .accessibilityHidden(true)
 
                         if let user = authService.currentUser {
-                            Text("Welcome, \(user.fullName ?? "User")!")
+                            Text("Welcome, \(user.fullName?.isEmpty == false ? user.fullName! : "there")!")
                                 .font(.largeTitle)
                                 .fontWeight(.bold)
                                 .multilineTextAlignment(.center)
 
                             // Subscription badge
                             HStack(spacing: 8) {
-                                Image(systemName: authService.checkSubscriptionStatus() ? "crown.fill" : "star.fill")
-                                    .foregroundColor(authService.checkSubscriptionStatus() ? .yellow : .purple)
+                                Image(systemName: isPremium ? "crown.fill" : "star.fill")
+                                    .foregroundColor(isPremium ? .yellow : .purple)
 
-                                Text(authService.checkSubscriptionStatus() ? "Premium" : "Free Plan")
+                                Text(isPremium ? "Premium" : "Free Plan")
                                     .font(.subheadline)
                                     .fontWeight(.semibold)
 
-                                if !authService.checkSubscriptionStatus() {
-                                    Text("• \(3 - user.dailyAiRequests) requests left today")
+                                if !isPremium {
+                                    Text("• \(requestsLeftToday) requests left today")
                                         .font(.caption)
                                         .foregroundColor(.secondary)
                                 }
@@ -68,7 +86,7 @@ struct HomeView: View {
                     .padding(.top, 20)
 
                     // Premium Upgrade Button (only show if not premium)
-                    if authService.currentUser != nil && !authService.checkSubscriptionStatus() {
+                    if authService.currentUser != nil && !isPremium {
                         Button(action: {
                             showPaywall = true
                         }) {
@@ -110,36 +128,56 @@ struct HomeView: View {
                         GridItem(.flexible()),
                         GridItem(.flexible())
                     ], spacing: 16) {
-                        FeatureCard(
-                            icon: "person.circle",
-                            title: "Profile Optimizer",
-                            description: "Enhance your dating profile",
-                            colors: [.purple, .pink]
-                        )
-                        
-                        FeatureCard(
-                            icon: "message",
-                            title: "Chat Assistant",
-                            description: "Get conversation help",
-                            colors: [.pink, .purple]
-                        )
-                        
-                        FeatureCard(
-                            icon: "lightbulb",
-                            title: "Dating Strategy",
-                            description: "Learn winning tactics",
-                            colors: [.purple, .blue]
-                        )
-                        
-                        FeatureCard(
-                            icon: "heart",
-                            title: "Match Insights",
-                            description: "Analyze your matches",
-                            colors: [.pink, .red]
-                        )
+                        Button {
+                            selectedTab = AppTab.profile
+                        } label: {
+                            FeatureCard(
+                                icon: "person.circle",
+                                title: "Profile Optimizer",
+                                description: "Enhance your dating profile",
+                                colors: [.purple, .pink]
+                            )
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            selectedTab = AppTab.chat
+                        } label: {
+                            FeatureCard(
+                                icon: "message",
+                                title: "Chat Assistant",
+                                description: "Get conversation help",
+                                colors: [.pink, .purple]
+                            )
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            selectedTab = AppTab.starters
+                        } label: {
+                            FeatureCard(
+                                icon: "sparkles",
+                                title: "Starters",
+                                description: "Break the ice with openers",
+                                colors: [.pink, .red]
+                            )
+                        }
+                        .buttonStyle(.plain)
+
+                        NavigationLink {
+                            DatingStrategyContent(selectedTab: $selectedTab)
+                        } label: {
+                            FeatureCard(
+                                icon: "lightbulb",
+                                title: "Dating Strategy",
+                                description: "Get a personalized plan",
+                                colors: [.purple, .blue]
+                            )
+                        }
+                        .buttonStyle(.plain)
                     }
                     .padding(.horizontal)
-                    
+
                     Spacer(minLength: 50)
                 }
                 .padding()
@@ -150,9 +188,10 @@ struct HomeView: View {
                     Button(action: {
                         showPaywall = true
                     }) {
-                        Image(systemName: authService.checkSubscriptionStatus() ? "crown.fill" : "crown")
-                            .foregroundColor(authService.checkSubscriptionStatus() ? .yellow : .purple)
+                        Image(systemName: isPremium ? "crown.fill" : "crown")
+                            .foregroundColor(isPremium ? .yellow : .purple)
                     }
+                    .accessibilityLabel(isPremium ? "Premium subscription" : "Upgrade to Premium")
                 }
 
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -160,6 +199,7 @@ struct HomeView: View {
                         Image(systemName: "gearshape.fill")
                             .foregroundColor(.purple)
                     }
+                    .accessibilityLabel("Settings")
                 }
             }
             .sheet(isPresented: $showPaywall) {
@@ -174,7 +214,6 @@ struct HomeView: View {
                 .ignoresSafeArea()
             )
         }
-        .navigationViewStyle(.stack)  // Force stack style for iPad (prevents split-view)
     }
 }
 
@@ -183,7 +222,7 @@ struct FeatureCard: View {
     let title: String
     let description: String
     let colors: [Color]
-    
+
     var body: some View {
         VStack(spacing: 12) {
             Image(systemName: icon)
@@ -195,17 +234,19 @@ struct FeatureCard: View {
                         endPoint: .bottomTrailing
                     )
                 )
-            
+                .accessibilityHidden(true)
+
             Text(title)
                 .font(.headline)
                 .fontWeight(.semibold)
                 .multilineTextAlignment(.center)
-            
+
             Text(description)
                 .font(.caption)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
         }
+        .frame(maxWidth: .infinity, minHeight: 120)
         .padding()
         .background(Color(UIColor.systemBackground))
         .cornerRadius(16)
@@ -214,7 +255,7 @@ struct FeatureCard: View {
 }
 
 #Preview {
-    HomeView()
+    HomeView(selectedTab: .constant(0))
         .environmentObject(AuthService.shared)
         .environmentObject(DatabaseService.shared)
         .environmentObject(RealtimeService.shared)
